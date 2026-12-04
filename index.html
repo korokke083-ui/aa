@@ -538,8 +538,8 @@
       </div>
       <div class="p-6 space-y-4">
         <div>
-          <label class="block text-xs font-semibold text-gray-600 mb-1.5">発行済みログインID</label>
-          <input id="gate-id-input" type="text" placeholder="例：lt-4821-abc" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">発行済みID または ログインコード（別端末はID:コード）</label>
+          <input id="gate-id-input" type="text" placeholder="例：lt-4821-abc:1a2b3c" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
         </div>
         <p id="gate-error-msg" class="hidden text-xs text-red-600 font-medium bg-red-50 px-3 py-2 rounded-lg"></p>
         <button id="btn-gate-login" type="button" class="w-full py-2.5 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-sm font-bold transition shadow-sm">
@@ -1962,9 +1962,24 @@
       document.getElementById('my-avatar-rail').addEventListener('click', openUserModal);
       document.getElementById('btn-close-user-modal').addEventListener('click', () => userModal.classList.add('hidden'));
       function performIssuedLogin(inputId, customName = null, customColor = null) {
-        const issued = findIssuedUser(inputId);
+        let issued = null;
+        if (inputId.includes(':')) {
+          const idx = inputId.lastIndexOf(':');
+          const rawId = inputId.slice(0, idx).trim();
+          const tok = inputId.slice(idx + 1).trim();
+          if (rawId && tok && tok === makeIssuedToken(rawId)) {
+            issued = findIssuedUser(rawId) || { id: rawId, handle: rawId, name: rawId, color: '#06C755', issued: true };
+            const dir = readUserDirectory();
+            dir[issued.id] = issued;
+            try { localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir)); } catch (e) {}
+          } else {
+            return { ok: false, error: 'ログインコードが正しくありません' };
+          }
+        } else {
+          issued = findIssuedUser(inputId);
+        }
         if (!issued) {
-          return { ok: false, error: 'このIDは管理画面で発行されていません' };
+          return { ok: false, error: 'このIDは管理画面で発行されていません（別端末からは「ID:コード」またはログインURL/QRを使用してください）' };
         }
         if (isGloballyBlocked(issued.id)) {
           return { ok: false, error: 'このIDはブロックされているためログインできません' };
