@@ -163,11 +163,14 @@
           </p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-change-user" class="text-[11px] font-semibold text-[#05B34C] hover:underline">名前変更</button>
+          <button id="btn-change-user" class="text-[11px] font-semibold text-[#05B34C] hover:underline">ID切替</button>
           <span class="text-gray-300">|</span>
           <button id="btn-invite-link" class="text-[11px] font-semibold text-[#05B34C] flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-emerald-200 hover:bg-emerald-50 transition" title="QRコード・招待リンクを表示">
             <i data-lucide="qr-code" class="w-3 h-3"></i>
             <span id="p2p-status-label">QR・招待</span>
+          </button>
+          <button id="btn-banner-logout" class="text-[11px] font-semibold text-red-600 hover:bg-red-50 px-1.5 py-0.5 rounded transition" title="ログアウト">
+            ログアウト
           </button>
         </div>
       </div>
@@ -278,6 +281,10 @@
                   <i data-lucide="bell-off" class="w-4 h-4 text-gray-500"></i>
                   <span id="menu-mute-label">通知オフ</span>
                 </button>
+                <button id="menu-block-partner" class="hidden w-full px-4 py-2 text-left hover:bg-amber-50 text-amber-700 flex items-center gap-2.5">
+                  <i data-lucide="ban" class="w-4 h-4"></i>
+                  <span id="menu-block-label">この相手をブロック</span>
+                </button>
                 <div class="my-1 border-t border-gray-100"></div>
                 <button id="menu-clear-chat" class="w-full px-4 py-2 text-left hover:bg-red-50 text-red-600 flex items-center gap-2.5">
                   <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -384,33 +391,34 @@
   <div id="modal-user-profile" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl overflow-hidden">
       <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-        <h3 class="font-bold text-gray-900">このタブのユーザー設定</h3>
+        <h3 class="font-bold text-gray-900">IDでログイン・プロフィール</h3>
         <button id="btn-close-user-modal" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
       <div class="p-5 space-y-4">
         <p class="text-xs text-gray-500 leading-relaxed">
-          別々のタブやウィンドウで異なる名前を設定すると、複数人でのリアルタイム会話ができます。
+          好きなID（英数字とハイフン）を入力してログインできます。同じIDでログインするとフレンドやブロック設定を引き継げます。
         </p>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">ログインID（フレンドID）</label>
+          <div class="flex items-center gap-2">
+            <input id="modal-user-handle-input" type="text" placeholder="例：taro-01（英数字・ハイフン）" class="flex-1 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+            <button id="btn-copy-my-handle" type="button" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-gray-700 transition shrink-0">コピー</button>
+          </div>
+        </div>
         <div>
           <label class="block text-xs font-semibold text-gray-600 mb-1">ニックネーム</label>
           <input id="modal-user-name-input" type="text" placeholder="例：たろう / はなこ" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-gray-600 mb-1">フレンドID（他の人に教える用）</label>
-          <div class="flex items-center gap-2">
-            <input id="modal-user-handle-input" type="text" readonly class="flex-1 px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700 font-mono" />
-            <button id="btn-copy-my-handle" type="button" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-gray-700 transition shrink-0">コピー</button>
-          </div>
         </div>
         <div>
           <label class="block text-xs font-semibold text-gray-600 mb-1.5">アイコンカラー</label>
           <div id="user-color-picker" class="flex items-center gap-2"></div>
         </div>
       </div>
-      <div class="px-5 py-3.5 bg-gray-50 flex justify-end gap-2">
-        <button id="btn-save-user-profile" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">この名前で参加する</button>
+      <div class="px-5 py-3.5 bg-gray-50 flex items-center gap-2">
+        <button id="btn-logout-user" type="button" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50 transition shrink-0">ログアウト</button>
+        <button id="btn-save-user-profile" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">ID切替・更新</button>
       </div>
     </div>
   </div>
@@ -518,6 +526,32 @@
     </div>
   </div>
 
+  <!-- Mandatory Admin-Issued ID Login Gate -->
+  <div id="login-gate" class="fixed inset-0 bg-[#1F242D]/95 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div class="bg-[#06C755] px-6 py-6 text-white text-center">
+        <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="lock" class="w-6 h-6 text-white"></i>
+        </div>
+        <h2 class="text-lg font-bold">LINETalk ログイン</h2>
+        <p class="text-xs text-emerald-50 mt-1">管理画面で発行されたIDのみ入室できます</p>
+      </div>
+      <div class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">発行済みログインID</label>
+          <input id="gate-id-input" type="text" placeholder="例：lt-4821-abc" class="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+        </div>
+        <p id="gate-error-msg" class="hidden text-xs text-red-600 font-medium bg-red-50 px-3 py-2 rounded-lg"></p>
+        <button id="btn-gate-login" type="button" class="w-full py-2.5 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-sm font-bold transition shadow-sm">
+          ログインして始める
+        </button>
+        <p class="text-[11px] text-gray-400 text-center leading-relaxed">
+          IDをお持ちでない場合は、管理画面（admin.html）でIDを発行するか、管理者からログインURLを受け取ってください。
+        </p>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-box" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg z-50 toast-anim pointer-events-none"></div>
 
@@ -528,6 +562,8 @@
       const PRESENCE_KEY = 'linetalk_presence_v2';
       const DIRECTORY_KEY = 'linetalk_user_directory_v2';
       const FRIENDS_KEY_PREFIX = 'linetalk_friends_of_';
+      const BLOCKED_KEY_PREFIX = 'linetalk_blocked_of_';
+      const GLOBAL_BLOCKED_KEY = 'linetalk_blocked_ids_v1';
       const CHANNEL_NAME = 'linetalk_realtime_channel_v2';
 
       const USER_COLORS = ['#06C755', '#3B82F6', '#EC4899', '#F59E0B', '#8B5CF6', '#EF4444', '#14B8A6'];
@@ -595,37 +631,92 @@
         }
       ]);
 
-      // Per-tab User Identity (stored in sessionStorage so each tab is a different person!)
-      function initTabUser() {
-        try {
-          const raw = sessionStorage.getItem(SESSION_USER_KEY);
-          if (raw) return JSON.parse(raw);
-        } catch (e) {}
-
-        // Assign distinct default name based on currently active presence
-        const activeCount = Object.keys(readPresenceMap()).length;
-        const sampleNames = ['あおい', 'みさき', 'けんた', 'ようこ', 'しょう'];
-        const name = sampleNames[activeCount % sampleNames.length] + (activeCount >= sampleNames.length ? (activeCount + 1) : '');
-        const randNum = Math.floor(1000 + Math.random() * 9000);
-        const peerCode = 'lt-' + randNum + '-' + Math.random().toString(36).slice(2, 5);
-        const user = {
-          id: peerCode,
-          handle: peerCode,
-          name,
-          color: USER_COLORS[activeCount % USER_COLORS.length],
-          status: 'オンライン'
-        };
-        saveTabUser(user);
-        return user;
+      function makeIssuedToken(id) {
+        let h = 2166136261;
+        const raw = 'LINETALK_ISSUED_SECRET_' + id;
+        for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(36);
       }
 
-      function saveTabUser(user) {
-        try { sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(user)); } catch (e) {}
+      function findIssuedUser(idOrHandle) {
+        const dir = readUserDirectory();
+        return Object.values(dir).find(u => u && (u.id === idOrHandle || u.handle === idOrHandle)) || null;
+      }
+
+      function isGloballyBlocked(uid) {
         try {
+          const gRaw = localStorage.getItem(GLOBAL_BLOCKED_KEY);
+          const gList = gRaw ? JSON.parse(gRaw) : [];
+          return Array.isArray(gList) && gList.some(b => b.id === uid);
+        } catch (e) { return false; }
+      }
+
+      // Check ?login=...&k=... URL issued by admin.html
+      function tryAcceptIssuedLoginUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const loginId = params.get('login');
+          const token = params.get('k');
+          if (!loginId || !token) return null;
+          if (token !== makeIssuedToken(loginId)) return null;
+          const u = {
+            id: loginId,
+            handle: loginId,
+            name: params.get('n') || loginId,
+            color: params.get('c') || '#06C755',
+            issued: true
+          };
           const dir = readUserDirectory();
-          dir[user.id] = { id: user.id, handle: user.handle, name: user.name, color: user.color };
+          dir[u.id] = u;
           localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir));
+          return u;
+        } catch (e) { return null; }
+      }
+
+      function initTabUser() {
+        const fromUrl = tryAcceptIssuedLoginUrl();
+        if (fromUrl && !isGloballyBlocked(fromUrl.id)) {
+          saveTabUser(fromUrl, false);
+          return fromUrl;
+        }
+        try {
+          const raw = sessionStorage.getItem(SESSION_USER_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.id && findIssuedUser(parsed.id) && !isGloballyBlocked(parsed.id)) {
+              return parsed;
+            }
+          }
         } catch (e) {}
+        return { id: '', handle: '', name: '未ログイン', color: '#06C755', status: '未ログイン' };
+      }
+
+      function saveTabUser(user, registerDir = false) {
+        try { sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(user)); } catch (e) {}
+        if (registerDir && user.id) {
+          try {
+            const dir = readUserDirectory();
+            dir[user.id] = { id: user.id, handle: user.handle, name: user.name, color: user.color, issued: true };
+            localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir));
+          } catch (e) {}
+        }
+      }
+
+      function updateLoginGateUI(errMsg = '') {
+        const gate = document.getElementById('login-gate');
+        const errEl = document.getElementById('gate-error-msg');
+        const loggedIn = Boolean(tabUser.id && findIssuedUser(tabUser.id) && !isGloballyBlocked(tabUser.id));
+        gate.classList.toggle('hidden', loggedIn);
+        if (errMsg) {
+          errEl.textContent = errMsg;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+        if (window.lucide) lucide.createIcons();
       }
 
       function readUserDirectory() {
@@ -644,6 +735,42 @@
 
       function saveMyFriends(list) {
         try { localStorage.setItem(FRIENDS_KEY_PREFIX + tabUser.id, JSON.stringify(list)); } catch (e) {}
+      }
+
+      function loadMyBlocks() {
+        try {
+          const raw = localStorage.getItem(BLOCKED_KEY_PREFIX + tabUser.id);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) { return []; }
+      }
+
+      function saveMyBlocks(list) {
+        try { localStorage.setItem(BLOCKED_KEY_PREFIX + tabUser.id, JSON.stringify(list)); } catch (e) {}
+      }
+
+      function isUserBlocked(uid) {
+        if (!uid) return false;
+        if (loadMyBlocks().some(b => b.id === uid)) return true;
+        try {
+          const gRaw = localStorage.getItem(GLOBAL_BLOCKED_KEY);
+          const gList = gRaw ? JSON.parse(gRaw) : [];
+          if (Array.isArray(gList) && gList.some(b => b.id === uid)) return true;
+        } catch (e) {}
+        return false;
+      }
+
+      function toggleBlockUser(uid, name) {
+        const list = loadMyBlocks();
+        const exists = list.some(b => b.id === uid);
+        if (exists) {
+          saveMyBlocks(list.filter(b => b.id !== uid));
+          showToast(`${name || uid} のブロックを解除しました`);
+        } else {
+          list.unshift({ id: uid, name: name || uid, blockedAt: nowTimeStr() });
+          saveMyBlocks(list);
+          showToast(`${name || uid} をブロックしました`);
+        }
+        renderAll();
       }
 
       function copyTextSafe(text) {
@@ -721,6 +848,7 @@
 
       function handleP2PData(fromPeerId, data) {
         if (!data || !data.type) return;
+        if (isUserBlocked(fromPeerId) || (data.msg && isUserBlocked(data.msg.senderId))) return;
         if (data.type === 'HELLO' && data.user) {
           const u = data.user;
           try {
@@ -934,6 +1062,14 @@
 
       function syncFromStorage() {
         rooms = loadRooms();
+        if (tabUser.id && (!findIssuedUser(tabUser.id) || isGloballyBlocked(tabUser.id))) {
+          const reason = isGloballyBlocked(tabUser.id) ? 'このIDは管理者によってブロックされました' : 'このIDは管理画面から削除されました';
+          tabUser = { id: '', handle: '', name: '未ログイン', color: '#06C755' };
+          try { sessionStorage.removeItem(SESSION_USER_KEY); } catch (e) {}
+          if (peer) { try { peer.destroy(); } catch (e) {} peer = null; p2pReady = false; }
+          updateLoginGateUI(reason);
+          return;
+        }
         markActiveRoomAsRead();
         renderAll();
       }
@@ -1159,10 +1295,26 @@
                       <p class="text-[11px] font-mono text-gray-400 truncate">${escapeHtml(f.handle || '')}</p>
                     </div>
                   </div>
-                  <button data-friend-id="${f.id}" class="btn-start-dm px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#05B34C] text-xs font-semibold shrink-0 transition">トーク</button>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button data-friend-id="${f.id}" class="btn-start-dm px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#05B34C] text-xs font-semibold transition">トーク</button>
+                    <button data-uid="${f.id}" data-uname="${escapeHtml(f.name)}" class="btn-block-friend px-2 py-1.5 rounded-lg bg-gray-100 hover:bg-red-50 text-gray-500 hover:text-red-600 text-[11px] font-semibold transition" title="ブロック">${isUserBlocked(f.id) ? '解除' : 'ブロック'}</button>
+                  </div>
                 </div>
               `;
             }).join('') : `<div class="px-4 py-4 text-xs text-gray-400">まだフレンドがいません。「追加」からIDやオンラインメンバーを追加できます。</div>`}
+
+            ${loadMyBlocks().length ? `
+              <div class="px-4 py-2 mt-1 text-[11px] font-semibold text-red-500 uppercase tracking-wider border-t border-gray-100">ブロック中 (${loadMyBlocks().length}人)</div>
+              ${loadMyBlocks().map(b => `
+                <div class="px-4 py-2 flex items-center justify-between gap-2 border-b border-gray-50 bg-red-50/30">
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold text-gray-800 truncate">${escapeHtml(b.name || b.id)}</p>
+                    <p class="text-[10px] font-mono text-gray-400 truncate">${escapeHtml(b.id)}</p>
+                  </div>
+                  <button data-uid="${escapeHtml(b.id)}" data-uname="${escapeHtml(b.name || b.id)}" class="btn-unblock-friend px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 shrink-0">解除</button>
+                </div>
+              `).join('')}
+            ` : ''}
 
             <div class="px-4 py-2 mt-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider border-t border-gray-100">オンライン中の他のユーザー (${otherOnline.length}人)</div>
             ${otherOnline.length ? otherOnline.map(u => {
@@ -1205,6 +1357,12 @@
               if (friend) openOrCreateDM(friend);
             });
           });
+
+          container.querySelectorAll('.btn-block-friend, .btn-unblock-friend').forEach(btn => {
+            btn.addEventListener('click', () => {
+              toggleBlockUser(btn.dataset.uid, btn.dataset.uname);
+            });
+          });
         } else if (activeTab === 'settings') {
           const themes = [
             { id: 'classic', name: 'クラシック', color: '#7494C0' },
@@ -1239,8 +1397,12 @@
                 </label>
               </div>
 
-              <div class="pt-3 border-t border-gray-100">
-                <button id="btn-reset-demo" class="w-full py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 transition">
+              <div class="pt-3 border-t border-gray-100 space-y-2">
+                <button id="btn-settings-logout" class="w-full py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold hover:bg-red-100 transition flex items-center justify-center gap-1.5">
+                  <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                  <span>ログアウト</span>
+                </button>
+                <button id="btn-reset-demo" class="w-full py-2.5 rounded-xl border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 transition">
                   全トークルームを初期状態に戻す
                 </button>
               </div>
@@ -1265,6 +1427,7 @@
           document.getElementById('setting-entersend').addEventListener('change', e => {
             localSettings.enterToSend = e.target.checked;
           });
+          document.getElementById('btn-settings-logout').addEventListener('click', performLogout);
           document.getElementById('btn-reset-demo').addEventListener('click', () => {
             rooms = getDefaultRooms();
             saveRooms(rooms);
@@ -1319,13 +1482,25 @@
         document.getElementById('chat-header-name').textContent = room.name;
         document.getElementById('menu-pin-label').textContent = room.pinned ? 'ピン留め解除' : 'ピン留め';
         document.getElementById('menu-mute-label').textContent = room.muted ? '通知オン' : '通知オフ';
+        const blockMenuBtn = document.getElementById('menu-block-partner');
+        if (room.id && room.id.startsWith('dm_')) {
+          const parts = room.id.slice(3).split('__');
+          const partnerId = parts.find(p => p !== tabUser.id) || '';
+          blockMenuBtn.dataset.partnerId = partnerId;
+          blockMenuBtn.dataset.partnerName = room.name;
+          document.getElementById('menu-block-label').textContent = isUserBlocked(partnerId) ? 'この相手のブロックを解除' : 'この相手をブロック';
+          blockMenuBtn.classList.remove('hidden');
+        } else {
+          blockMenuBtn.classList.add('hidden');
+        }
         renderChatHeaderAndTyping();
 
         const msgArea = document.getElementById('messages-area');
         const filterQ = inChatSearchQuery.trim().toLowerCase();
+        const visibleMsgs = room.messages.filter(m => !isUserBlocked(m.senderId));
         const msgs = filterQ
-          ? room.messages.filter(m => m.text && m.text.toLowerCase().includes(filterQ))
-          : room.messages;
+          ? visibleMsgs.filter(m => m.text && m.text.toLowerCase().includes(filterQ))
+          : visibleMsgs;
 
         document.getElementById('inchat-search-count').textContent = filterQ ? `${msgs.length}件` : '';
 
@@ -1786,17 +1961,78 @@
       document.getElementById('btn-change-user').addEventListener('click', openUserModal);
       document.getElementById('my-avatar-rail').addEventListener('click', openUserModal);
       document.getElementById('btn-close-user-modal').addEventListener('click', () => userModal.classList.add('hidden'));
-      document.getElementById('btn-save-user-profile').addEventListener('click', () => {
-        const name = document.getElementById('modal-user-name-input').value.trim();
-        if (!name) { showToast('ニックネームを入力してください'); return; }
-        tabUser.name = name;
-        tabUser.color = selectedColor;
-        saveTabUser(tabUser);
+      function performIssuedLogin(inputId, customName = null, customColor = null) {
+        const issued = findIssuedUser(inputId);
+        if (!issued) {
+          return { ok: false, error: 'このIDは管理画面で発行されていません' };
+        }
+        if (isGloballyBlocked(issued.id)) {
+          return { ok: false, error: 'このIDはブロックされているためログインできません' };
+        }
+        const idChanged = issued.id !== tabUser.id;
+        if (idChanged && tabUser.id) {
+          removeMyPresence();
+          if (peer) { try { peer.destroy(); } catch (e) {} peer = null; p2pReady = false; }
+          p2pConns = {};
+        }
+        tabUser = {
+          id: issued.id,
+          handle: issued.handle || issued.id,
+          name: customName || issued.name || issued.id,
+          color: customColor || issued.color || '#06C755',
+          status: 'オンライン'
+        };
+        saveTabUser(tabUser, true);
         writeMyPresence();
         broadcast('PRESENCE_UPDATED');
-        userModal.classList.add('hidden');
+        if (idChanged || !peer) initP2P();
+        updateLoginGateUI('');
         renderAll();
-        showToast(`「${name}」に変更しました`);
+        return { ok: true };
+      }
+
+      document.getElementById('btn-gate-login').addEventListener('click', () => {
+        const val = document.getElementById('gate-id-input').value.trim();
+        if (!val) { updateLoginGateUI('管理画面で発行されたIDを入力してください'); return; }
+        const res = performIssuedLogin(val);
+        if (!res.ok) {
+          updateLoginGateUI(res.error);
+        } else {
+          showToast(`${tabUser.name} としてログインしました`);
+        }
+      });
+
+      document.getElementById('gate-id-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('btn-gate-login').click();
+      });
+
+      function performLogout() {
+        if (tabUser.id) removeMyPresence();
+        if (peer) { try { peer.destroy(); } catch (e) {} peer = null; p2pReady = false; }
+        p2pConns = {};
+        tabUser = { id: '', handle: '', name: '未ログイン', color: '#06C755' };
+        try { sessionStorage.removeItem(SESSION_USER_KEY); } catch (e) {}
+        document.getElementById('gate-id-input').value = '';
+        userModal.classList.add('hidden');
+        updateLoginGateUI('');
+        showToast('ログアウトしました');
+      }
+
+      document.getElementById('btn-logout-user').addEventListener('click', performLogout);
+      document.getElementById('btn-banner-logout').addEventListener('click', performLogout);
+
+      document.getElementById('btn-save-user-profile').addEventListener('click', () => {
+        const rawId = document.getElementById('modal-user-handle-input').value.trim();
+        const name = document.getElementById('modal-user-name-input').value.trim();
+        if (!rawId) { showToast('ログインIDを入力してください'); return; }
+        if (!name) { showToast('ニックネームを入力してください'); return; }
+        const res = performIssuedLogin(rawId, name, selectedColor);
+        if (!res.ok) {
+          showToast(res.error);
+          return;
+        }
+        userModal.classList.add('hidden');
+        showToast(`ID「${tabUser.id}」(${tabUser.name}) に切り替えました`);
       });
 
       // Instant QR & Invite Modal Button
@@ -1983,6 +2219,13 @@
         renderAll();
         showToast(room.muted ? '通知をオフにしました' : '通知をオンにしました');
       });
+      document.getElementById('menu-block-partner').addEventListener('click', () => {
+        const btn = document.getElementById('menu-block-partner');
+        if (btn.dataset.partnerId) {
+          toggleBlockUser(btn.dataset.partnerId, btn.dataset.partnerName);
+        }
+      });
+
       document.getElementById('menu-clear-chat').addEventListener('click', () => {
         const room = getActiveRoom();
         if (!room) return;
@@ -2068,16 +2311,22 @@
       });
 
       // Heartbeat presence
-      writeMyPresence();
-      broadcast('PRESENCE_UPDATED');
-      setInterval(() => {
+      if (tabUser.id) {
         writeMyPresence();
-        updateBadges();
-        renderChatHeaderAndTyping();
+        broadcast('PRESENCE_UPDATED');
+      }
+      setInterval(() => {
+        if (tabUser.id) {
+          writeMyPresence();
+          updateBadges();
+          renderChatHeaderAndTyping();
+        }
       }, 4000);
       window.addEventListener('beforeunload', () => {
-        removeMyPresence();
-        broadcast('PRESENCE_UPDATED');
+        if (tabUser.id) {
+          removeMyPresence();
+          broadcast('PRESENCE_UPDATED');
+        }
       });
       window.addEventListener('resize', updateMobileLayout);
 
@@ -2085,7 +2334,8 @@
       renderStickers();
       markActiveRoomAsRead();
       updateCloudStatusUI();
-      initP2P();
+      if (tabUser.id) initP2P();
+      updateLoginGateUI();
       renderAll();
     })();
   </script>
