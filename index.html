@@ -6,6 +6,8 @@
   <title>LINETalk - 複数人リアルタイムチャット（別タブ連携対応）</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -163,9 +165,9 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button id="btn-change-user" class="text-[11px] font-semibold text-[#05B34C] hover:underline">名前変更</button>
           <span class="text-gray-300">|</span>
-          <button id="btn-cloud-sync" class="text-[11px] font-semibold text-gray-600 hover:text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 transition" title="別端末と通信するためのクラウドDB設定">
-            <i data-lucide="cloud" class="w-3 h-3"></i>
-            <span id="cloud-status-label">ローカル</span>
+          <button id="btn-invite-link" class="text-[11px] font-semibold text-[#05B34C] flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-emerald-200 hover:bg-emerald-50 transition" title="QRコード・招待リンクを表示">
+            <i data-lucide="qr-code" class="w-3 h-3"></i>
+            <span id="p2p-status-label">QR・招待</span>
           </button>
         </div>
       </div>
@@ -423,19 +425,26 @@
         </button>
       </div>
       <div class="p-5 space-y-4">
-        <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[11px] text-gray-500">あなたのフレンドID</p>
-            <p id="add-friend-my-handle" class="text-sm font-bold font-mono text-gray-900 truncate"></p>
+        <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-100 flex flex-col items-center text-center gap-2.5">
+          <div id="my-qr-code" class="p-2.5 bg-white rounded-xl shadow-sm border border-emerald-100 flex items-center justify-center min-w-[148px] min-h-[148px]"></div>
+          <div class="w-full flex items-center justify-between gap-2 pt-1">
+            <div class="min-w-0 text-left">
+              <p class="text-[10px] text-gray-500">あなたのフレンドID</p>
+              <p id="add-friend-my-handle" class="text-xs font-bold font-mono text-gray-900 truncate"></p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-copy-handle-2" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-semibold text-[#05B34C] hover:bg-emerald-50 transition">IDコピー</button>
+              <button id="btn-copy-invite-url-modal" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#06C755] text-white text-[11px] font-semibold hover:bg-[#05B34C] transition">招待リンク</button>
+              <button id="btn-download-qr" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-[11px] font-semibold text-gray-700 hover:bg-gray-50 transition">QR保存</button>
+            </div>
           </div>
-          <button id="btn-copy-handle-2" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#05B34C] hover:bg-emerald-50 transition shrink-0">IDコピー</button>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-gray-600 mb-1">フレンドIDまたは名前で検索して追加</label>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">相手のフレンドIDを入力して接続・追加</label>
           <div class="flex gap-2">
-            <input id="friend-search-input" type="text" placeholder="例：@misaki_1234 または 名前" class="flex-1 px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
-            <button id="btn-search-add-friend" type="button" class="px-4 py-2 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-sm font-semibold transition shrink-0">追加</button>
+            <input id="friend-search-input" type="text" placeholder="例：lt-4821-abc" class="flex-1 px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+            <button id="btn-search-add-friend" type="button" class="px-4 py-2 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-sm font-semibold transition shrink-0">接続・追加</button>
           </div>
           <p id="friend-search-feedback" class="text-xs text-gray-500 mt-1.5"></p>
         </div>
@@ -443,50 +452,6 @@
         <div class="pt-2 border-t border-gray-100">
           <p class="text-xs font-semibold text-gray-500 mb-2">今オンラインの他のタブから追加</p>
           <div id="online-discover-list" class="space-y-2 max-h-44 overflow-y-auto"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Cloud Sync Setup Modal -->
-  <div id="modal-cloud-sync" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <i data-lucide="cloud" class="w-5 h-5 text-[#06C755]"></i>
-          <h3 class="font-bold text-gray-900">複数端末リアルタイム通信設定</h3>
-        </div>
-        <button id="btn-close-cloud-modal" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-      <div class="p-5 space-y-4 text-sm">
-        <div class="p-3 rounded-xl bg-blue-50/80 border border-blue-100 text-xs text-blue-900 space-y-1.5 leading-relaxed">
-          <p class="font-bold">GitHub Pages等で他のスマホ・PCと会話する手順：</p>
-          <p>1. Firebase Console でプロジェクトを作成（無料）</p>
-          <p>2.「Realtime Database」を <strong>テストモード</strong> で作成</p>
-          <p>3. 表示されたURL（<code class="bg-white px-1 rounded">https://...firebaseio.com</code>）を下に貼る</p>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-gray-600 mb-1">Firebase Realtime Database URL</label>
-          <input id="cloud-db-url-input" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
-          <p id="cloud-connect-feedback" class="text-xs text-gray-500 mt-1.5"></p>
-        </div>
-
-        <div id="cloud-invite-box" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2">
-          <p class="text-xs font-semibold text-emerald-900">友達に送る招待リンク（開くだけで同じ部屋に接続）</p>
-          <div class="flex gap-2">
-            <input id="cloud-invite-url" type="text" readonly class="flex-1 px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-[11px] font-mono text-gray-700" />
-            <button id="btn-copy-invite-url" type="button" class="px-3 py-1.5 rounded-lg bg-[#06C755] text-white text-xs font-semibold shrink-0">コピー</button>
-          </div>
-        </div>
-      </div>
-      <div class="px-5 py-3.5 bg-gray-50 flex items-center justify-between gap-2">
-        <button id="btn-disconnect-cloud" type="button" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition">接続解除</button>
-        <div class="flex gap-2 ml-auto">
-          <button id="btn-cancel-cloud" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-200/70 transition">閉じる</button>
-          <button id="btn-save-cloud" type="button" class="px-5 py-2 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">接続する</button>
         </div>
       </div>
     </div>
@@ -564,7 +529,6 @@
       const DIRECTORY_KEY = 'linetalk_user_directory_v2';
       const FRIENDS_KEY_PREFIX = 'linetalk_friends_of_';
       const CHANNEL_NAME = 'linetalk_realtime_channel_v2';
-      const CLOUD_DB_KEY = 'linetalk_cloud_db_url_v1';
 
       const USER_COLORS = ['#06C755', '#3B82F6', '#EC4899', '#F59E0B', '#8B5CF6', '#EF4444', '#14B8A6'];
 
@@ -643,9 +607,10 @@
         const sampleNames = ['あおい', 'みさき', 'けんた', 'ようこ', 'しょう'];
         const name = sampleNames[activeCount % sampleNames.length] + (activeCount >= sampleNames.length ? (activeCount + 1) : '');
         const randNum = Math.floor(1000 + Math.random() * 9000);
+        const peerCode = 'lt-' + randNum + '-' + Math.random().toString(36).slice(2, 5);
         const user = {
-          id: 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-          handle: '@user_' + randNum,
+          id: peerCode,
+          handle: peerCode,
           name,
           color: USER_COLORS[activeCount % USER_COLORS.length],
           status: 'オンライン'
@@ -710,181 +675,162 @@
         return def;
       }
 
-      function getCloudDbUrl() {
-        try {
-          const params = new URLSearchParams(window.location.search);
-          const fromParam = params.get('db');
-          if (fromParam && fromParam.startsWith('https://')) {
-            const clean = fromParam.replace(/\/+$/, '');
-            localStorage.setItem(CLOUD_DB_KEY, clean);
-            return clean;
-          }
-          return (localStorage.getItem(CLOUD_DB_KEY) || '').replace(/\/+$/, '');
-        } catch (e) { return ''; }
-      }
-
-      let cloudDbUrl = getCloudDbUrl();
-      let cloudEventSource = null;
-      let cloudConnected = false;
+      let peer = null;
+      let p2pConns = {};
+      let p2pReady = false;
 
       function saveRooms(roomsData) {
         try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(roomsData)); } catch (e) {}
-        if (cloudDbUrl) {
-          pushRoomsToCloud(roomsData);
-        }
-      }
-
-      async function pushRoomsToCloud(roomsData) {
-        if (!cloudDbUrl) return;
-        try {
-          const payload = {};
-          roomsData.forEach(r => { payload[r.id] = r; });
-          await fetch(`${cloudDbUrl}/linetalk/rooms.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-        } catch (e) {
-          console.warn('Cloud push error:', e);
-        }
-      }
-
-      async function pushPresenceToCloud(isTypingRoomId = null) {
-        if (!cloudDbUrl) return;
-        try {
-          await fetch(`${cloudDbUrl}/linetalk/presence/${encodeURIComponent(tabUser.id)}.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: tabUser.id,
-              handle: tabUser.handle || '@user',
-              name: tabUser.name,
-              color: tabUser.color,
-              activeRoomId,
-              typingRoomId: isTypingRoomId,
-              lastSeen: Date.now()
-            })
-          });
-          await fetch(`${cloudDbUrl}/linetalk/directory/${encodeURIComponent(tabUser.id)}.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: tabUser.id,
-              handle: tabUser.handle || '@user',
-              name: tabUser.name,
-              color: tabUser.color
-            })
-          });
-        } catch (e) {}
-      }
-
-      function applyCloudSnapshot(data) {
-        if (!data) return;
-        if (data.rooms) {
-          const arr = Array.isArray(data.rooms) ? data.rooms : Object.values(data.rooms);
-          if (arr.length) {
-            const prevRooms = rooms;
-            rooms = arr.map(r => ({
-              ...r,
-              messages: Array.isArray(r.messages) ? r.messages : (r.messages ? Object.values(r.messages) : [])
-            }));
-            rooms.forEach(r => {
-              const oldR = prevRooms.find(x => x.id === r.id);
-              const oldLen = oldR ? oldR.messages.length : 0;
-              if (r.messages.length > oldLen) {
-                const isViewing = (r.id === activeRoomId) && (window.innerWidth >= 768 || mobileShowingChat);
-                if (!isViewing) unreadByRoom[r.id] = (unreadByRoom[r.id] || 0) + (r.messages.length - oldLen);
-              }
-            });
-            try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(rooms)); } catch (e) {}
-          }
-        }
-        if (data.presence) {
-          try {
-            const now = Date.now();
-            const clean = {};
-            Object.values(data.presence).forEach(u => {
-              if (u && u.id && now - (u.lastSeen || 0) < 20000) clean[u.id] = u;
-            });
-            localStorage.setItem(PRESENCE_KEY, JSON.stringify(clean));
-          } catch (e) {}
-        }
-        if (data.directory) {
-          try { localStorage.setItem(DIRECTORY_KEY, JSON.stringify(data.directory)); } catch (e) {}
-        }
-        renderAll();
-      }
-
-      function startCloudStream() {
-        stopCloudStream();
-        if (!cloudDbUrl) {
-          cloudConnected = false;
-          updateCloudStatusUI();
-          return;
-        }
-        try {
-          // Initial fetch + SSE stream
-          fetch(`${cloudDbUrl}/linetalk.json`)
-            .then(r => r.json())
-            .then(data => {
-              if (!data || !data.rooms) {
-                pushRoomsToCloud(rooms);
-              } else {
-                applyCloudSnapshot(data);
-              }
-              cloudConnected = true;
-              updateCloudStatusUI();
-              pushPresenceToCloud();
-            })
-            .catch(() => {
-              cloudConnected = false;
-              updateCloudStatusUI();
-            });
-
-          cloudEventSource = new EventSource(`${cloudDbUrl}/linetalk.json`);
-          const handleStream = () => {
-            fetch(`${cloudDbUrl}/linetalk.json`)
-              .then(r => r.json())
-              .then(data => {
-                cloudConnected = true;
-                updateCloudStatusUI();
-                applyCloudSnapshot(data);
-              })
-              .catch(() => {});
-          };
-          cloudEventSource.addEventListener('put', handleStream);
-          cloudEventSource.addEventListener('patch', handleStream);
-          cloudEventSource.onerror = () => {
-            cloudConnected = false;
-            updateCloudStatusUI();
-          };
-        } catch (e) {
-          cloudConnected = false;
-          updateCloudStatusUI();
-        }
-      }
-
-      function stopCloudStream() {
-        if (cloudEventSource) {
-          try { cloudEventSource.close(); } catch (e) {}
-          cloudEventSource = null;
-        }
       }
 
       function updateCloudStatusUI() {
-        const label = document.getElementById('cloud-status-label');
-        const btn = document.getElementById('btn-cloud-sync');
-        if (!label || !btn) return;
-        if (cloudDbUrl && cloudConnected) {
-          label.textContent = 'クラウド接続中';
-          btn.className = 'text-[11px] font-semibold text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100/80 border border-emerald-300 transition';
-        } else if (cloudDbUrl) {
-          label.textContent = '接続試行中...';
-          btn.className = 'text-[11px] font-semibold text-amber-700 flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 transition';
-        } else {
-          label.textContent = 'ローカル';
-          btn.className = 'text-[11px] font-semibold text-gray-600 hover:text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 transition';
+        const label = document.getElementById('p2p-status-label');
+        if (!label) return;
+        const connCount = Object.keys(p2pConns).filter(k => p2pConns[k] && p2pConns[k].open).length;
+        label.textContent = connCount > 0 ? `接続中(${connCount})・QR` : 'QR・招待';
+      }
+
+      function sendP2P(packet, targetPeerId = null) {
+        if (targetPeerId) {
+          const c = p2pConns[targetPeerId];
+          if (c && c.open) { try { c.send(packet); } catch (e) {} }
+          return;
         }
+        Object.values(p2pConns).forEach(c => {
+          if (c && c.open) { try { c.send(packet); } catch (e) {} }
+        });
+      }
+
+      function registerP2PConnection(conn) {
+        if (!conn || !conn.peer) return;
+        p2pConns[conn.peer] = conn;
+        const onOpen = () => {
+          updateCloudStatusUI();
+          sendP2P({
+            type: 'HELLO',
+            user: { id: tabUser.id, handle: tabUser.handle, name: tabUser.name, color: tabUser.color }
+          }, conn.peer);
+          renderSidebarContent();
+        };
+        if (conn.open) onOpen();
+        else conn.on('open', onOpen);
+        conn.on('data', (data) => handleP2PData(conn.peer, data));
+        conn.on('close', () => { delete p2pConns[conn.peer]; updateCloudStatusUI(); renderSidebarContent(); });
+        conn.on('error', () => { delete p2pConns[conn.peer]; updateCloudStatusUI(); });
+      }
+
+      function handleP2PData(fromPeerId, data) {
+        if (!data || !data.type) return;
+        if (data.type === 'HELLO' && data.user) {
+          const u = data.user;
+          try {
+            const dir = readUserDirectory();
+            dir[u.id] = u;
+            localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir));
+            const pres = readPresenceMap();
+            pres[u.id] = { ...u, activeRoomId, lastSeen: Date.now() };
+            localStorage.setItem(PRESENCE_KEY, JSON.stringify(pres));
+          } catch (e) {}
+          const list = loadMyFriends();
+          if (!list.some(f => f.id === u.id)) {
+            list.push(u);
+            saveMyFriends(list);
+            showToast(`${u.name} さんと接続しました！`);
+          }
+          renderAll();
+        } else if (data.type === 'CHAT_MSG' && data.room && data.msg) {
+          let room = rooms.find(r => r.id === data.room.id);
+          if (!room) {
+            room = { ...data.room, messages: [] };
+            rooms.unshift(room);
+          }
+          if (!room.messages.some(m => m.id === data.msg.id)) {
+            room.messages.push(data.msg);
+            const isViewing = (room.id === activeRoomId) && (window.innerWidth >= 768 || mobileShowingChat);
+            if (!isViewing) {
+              unreadByRoom[room.id] = (unreadByRoom[room.id] || 0) + 1;
+            } else {
+              sendP2P({ type: 'READ_ACK', roomId: room.id, readerId: tabUser.id }, fromPeerId);
+            }
+            saveRooms(rooms);
+            renderAll();
+          }
+        } else if (data.type === 'READ_ACK' && data.roomId && data.readerId) {
+          const room = rooms.find(r => r.id === data.roomId);
+          if (room) {
+            let changed = false;
+            room.messages.forEach(m => {
+              if (m.senderId === tabUser.id) {
+                m.readBy = m.readBy || [];
+                if (!m.readBy.includes(data.readerId)) {
+                  m.readBy.push(data.readerId);
+                  changed = true;
+                }
+              }
+            });
+            if (changed) { saveRooms(rooms); renderChatRoom(); }
+          }
+        } else if (data.type === 'REACTION' && data.roomId && data.msgId) {
+          const room = rooms.find(r => r.id === data.roomId);
+          const m = room && room.messages.find(x => x.id === data.msgId);
+          if (m) { m.reactions = data.reactions || []; saveRooms(rooms); renderChatRoom(); }
+        } else if (data.type === 'TYPING_P2P' && data.roomId) {
+          try {
+            const pres = readPresenceMap();
+            if (pres[fromPeerId]) {
+              pres[fromPeerId].typingRoomId = data.isTyping ? data.roomId : null;
+              pres[fromPeerId].lastSeen = Date.now();
+              localStorage.setItem(PRESENCE_KEY, JSON.stringify(pres));
+              renderSidebarContent();
+              renderChatHeaderAndTyping();
+            }
+          } catch (e) {}
+        }
+      }
+
+      function connectToPeer(targetId, openDmAfter = false) {
+        if (!targetId || targetId === tabUser.id) return;
+        if (!peer || !p2pReady) {
+          showToast('P2P接続を準備中です。少し待ってから再度お試しください');
+          return;
+        }
+        if (p2pConns[targetId] && p2pConns[targetId].open) {
+          if (openDmAfter) {
+            const f = loadMyFriends().find(x => x.id === targetId);
+            if (f) openOrCreateDM(f);
+          }
+          return;
+        }
+        try {
+          const conn = peer.connect(targetId, { reliable: true });
+          registerP2PConnection(conn);
+          if (openDmAfter) {
+            conn.on('open', () => {
+              setTimeout(() => {
+                const f = loadMyFriends().find(x => x.id === targetId) || { id: targetId, handle: targetId, name: targetId, color: '#06C755' };
+                openOrCreateDM(f);
+              }, 300);
+            });
+          }
+        } catch (e) { showToast('相手への接続に失敗しました'); }
+      }
+
+      function initP2P() {
+        if (typeof Peer === 'undefined') return;
+        try {
+          peer = new Peer(tabUser.id, { debug: 0 });
+          peer.on('open', () => {
+            p2pReady = true;
+            updateCloudStatusUI();
+            try {
+              const params = new URLSearchParams(window.location.search);
+              const target = params.get('connect');
+              if (target && target !== tabUser.id) connectToPeer(target, true);
+            } catch (e) {}
+          });
+          peer.on('connection', (conn) => registerP2PConnection(conn));
+          peer.on('error', (err) => console.warn('P2P notice:', err && err.type));
+        } catch (e) { console.warn('P2P init skipped:', e); }
       }
 
       function readPresenceMap() {
@@ -916,7 +862,6 @@
           };
           localStorage.setItem(PRESENCE_KEY, JSON.stringify(map));
         } catch (e) {}
-        if (cloudDbUrl) pushPresenceToCloud(isTypingRoomId);
       }
 
       function removeMyPresence() {
@@ -1013,6 +958,7 @@
         if (changed) {
           saveRooms(rooms);
           broadcast('ROOMS_UPDATED');
+          sendP2P({ type: 'READ_ACK', roomId: room.id, readerId: tabUser.id });
         }
       }
 
@@ -1552,6 +1498,7 @@
               }
               saveRooms(rooms);
               broadcast('ROOMS_UPDATED');
+              sendP2P({ type: 'REACTION', roomId: room.id, msgId: m.id, reactions: m.reactions });
               renderChatRoom();
             }
             picker.remove();
@@ -1611,6 +1558,11 @@
         writeMyPresence(null);
         saveRooms(rooms);
         broadcast('ROOMS_UPDATED');
+        sendP2P({
+          type: 'CHAT_MSG',
+          room: { id: room.id, name: room.name, initial: room.initial, color: room.color, bio: room.bio, pinned: room.pinned, muted: room.muted },
+          msg
+        });
         renderAll();
       }
 
@@ -1730,14 +1682,62 @@
         });
       }
 
+      function getMyInviteUrl() {
+        const base = window.location.origin + window.location.pathname;
+        return `${base}?connect=${encodeURIComponent(tabUser.id)}`;
+      }
+
+      function renderMyQRCode() {
+        const box = document.getElementById('my-qr-code');
+        if (!box) return;
+        box.innerHTML = '';
+        const inviteUrl = getMyInviteUrl();
+        if (typeof QRCode !== 'undefined') {
+          try {
+            new QRCode(box, {
+              text: inviteUrl,
+              width: 128,
+              height: 128,
+              colorDark: '#111827',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+            return;
+          } catch (e) {}
+        }
+        box.innerHTML = `<span class="text-xs text-gray-400">QR生成中...</span>`;
+      }
+
       function openAddFriendModal() {
         document.getElementById('add-friend-my-handle').textContent = tabUser.handle || '@user';
         document.getElementById('friend-search-input').value = '';
         document.getElementById('friend-search-feedback').textContent = '';
+        renderMyQRCode();
         renderOnlineDiscoverList();
         addFriendModal.classList.remove('hidden');
         document.getElementById('friend-search-input').focus();
       }
+
+      document.getElementById('btn-copy-invite-url-modal').addEventListener('click', () => {
+        copyTextSafe(getMyInviteUrl());
+        showToast('招待リンクをコピーしました！');
+      });
+
+      document.getElementById('btn-download-qr').addEventListener('click', () => {
+        const box = document.getElementById('my-qr-code');
+        if (!box) return;
+        const canvas = box.querySelector('canvas');
+        const img = box.querySelector('img');
+        const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+        if (!dataUrl) { showToast('QR画像を準備中です'); return; }
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `linetalk_qr_${tabUser.id}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('QRコードを保存しました');
+      });
 
       document.getElementById('btn-add-friend').addEventListener('click', openAddFriendModal);
       document.getElementById('btn-close-add-friend').addEventListener('click', () => addFriendModal.classList.add('hidden'));
@@ -1758,15 +1758,16 @@
           fb.textContent = `${match.name} さんを追加しました！`;
           document.getElementById('friend-search-input').value = '';
         } else {
-          // Allow adding a custom friend entry even if offline/demo
+          const peerId = q.trim();
+          connectToPeer(peerId, true);
           const customFriend = {
-            id: 'custom_' + q.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() + '_' + Date.now().toString(36),
-            handle: q.startsWith('@') ? q : '@' + q,
-            name: q.replace(/^@/, ''),
+            id: peerId,
+            handle: peerId,
+            name: peerId,
             color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)]
           };
           addFriendRecord(customFriend);
-          fb.textContent = `${customFriend.name} をフレンドリストに追加しました！`;
+          fb.textContent = `${peerId} にP2P接続を試行しています...`;
           document.getElementById('friend-search-input').value = '';
         }
       });
@@ -1798,56 +1799,8 @@
         showToast(`「${name}」に変更しました`);
       });
 
-      // Cloud Sync Modal
-      const cloudModal = document.getElementById('modal-cloud-sync');
-      function openCloudModal() {
-        document.getElementById('cloud-db-url-input').value = cloudDbUrl;
-        document.getElementById('cloud-connect-feedback').textContent = '';
-        const inviteBox = document.getElementById('cloud-invite-box');
-        const discBtn = document.getElementById('btn-disconnect-cloud');
-        if (cloudDbUrl) {
-          const base = window.location.origin + window.location.pathname;
-          document.getElementById('cloud-invite-url').value = `${base}?db=${encodeURIComponent(cloudDbUrl)}`;
-          inviteBox.classList.remove('hidden');
-          discBtn.classList.remove('hidden');
-        } else {
-          inviteBox.classList.add('hidden');
-          discBtn.classList.add('hidden');
-        }
-        cloudModal.classList.remove('hidden');
-      }
-      document.getElementById('btn-cloud-sync').addEventListener('click', openCloudModal);
-      ['btn-close-cloud-modal', 'btn-cancel-cloud'].forEach(id => {
-        document.getElementById(id).addEventListener('click', () => cloudModal.classList.add('hidden'));
-      });
-      document.getElementById('btn-copy-invite-url').addEventListener('click', () => {
-        copyTextSafe(document.getElementById('cloud-invite-url').value);
-      });
-      document.getElementById('btn-disconnect-cloud').addEventListener('click', () => {
-        cloudDbUrl = '';
-        try { localStorage.removeItem(CLOUD_DB_KEY); } catch (e) {}
-        stopCloudStream();
-        updateCloudStatusUI();
-        cloudModal.classList.add('hidden');
-        showToast('ローカルモードに切り替えました');
-      });
-      document.getElementById('btn-save-cloud').addEventListener('click', () => {
-        const val = document.getElementById('cloud-db-url-input').value.trim().replace(/\/+$/, '');
-        const fb = document.getElementById('cloud-connect-feedback');
-        if (!val || !val.startsWith('https://')) {
-          fb.textContent = 'https:// で始まる有効なFirebase Realtime Database URLを入力してください';
-          return;
-        }
-        cloudDbUrl = val;
-        try { localStorage.setItem(CLOUD_DB_KEY, cloudDbUrl); } catch (e) {}
-        startCloudStream();
-        const base = window.location.origin + window.location.pathname;
-        document.getElementById('cloud-invite-url').value = `${base}?db=${encodeURIComponent(cloudDbUrl)}`;
-        document.getElementById('cloud-invite-box').classList.remove('hidden');
-        document.getElementById('btn-disconnect-cloud').classList.remove('hidden');
-        fb.textContent = '接続を開始しました！招待リンクを友達に送ると同じチャットに参加できます。';
-        showToast('クラウドDBに接続しました');
-      });
+      // Instant QR & Invite Modal Button
+      document.getElementById('btn-invite-link').addEventListener('click', openAddFriendModal);
 
       // Nav tabs
       ['friends', 'chats', 'settings'].forEach(t => {
@@ -1912,10 +1865,12 @@
         syncSendButton();
         writeMyPresence(activeRoomId);
         broadcast('TYPING');
+        sendP2P({ type: 'TYPING_P2P', roomId: activeRoomId, isTyping: true });
         clearTimeout(typingTimeout);
         typingTimeout = setTimeout(() => {
           writeMyPresence(null);
           broadcast('TYPING');
+          sendP2P({ type: 'TYPING_P2P', roomId: activeRoomId, isTyping: false });
         }, 1800);
       });
 
@@ -2130,7 +2085,7 @@
       renderStickers();
       markActiveRoomAsRead();
       updateCloudStatusUI();
-      if (cloudDbUrl) startCloudStream();
+      initP2P();
       renderAll();
     })();
   </script>
