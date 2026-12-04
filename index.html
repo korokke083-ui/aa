@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LINETalk - 複数人リアルタイムチャット（別タブ連携対応）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --line-green: #06C755;
+      --line-green-dark: #05B34C;
+      --line-bubble-me: #8DE055;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #F4F5F7;
+      color: #111827;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.45); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(107, 114, 128, 0.7); }
+
+    .theme-classic {
+      background-color: #7494C0;
+      background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .theme-mint {
+      background-color: #DDF3E4;
+      background-image: radial-gradient(rgba(6,199,85,0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .theme-sakura {
+      background-color: #FCE8EC;
+      background-image: radial-gradient(rgba(244,114,182,0.12) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .theme-dark {
+      background-color: #1B2028;
+      background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .bubble-me {
+      background-color: #8DE055;
+      color: #111827;
+      border-radius: 16px 4px 16px 16px;
+      position: relative;
+    }
+    .bubble-me::after {
+      content: '';
+      position: absolute;
+      top: 4px;
+      right: -6px;
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 0 0 10px 10px;
+      border-color: transparent transparent transparent #8DE055;
+      transform: rotate(-15deg);
+    }
+
+    .bubble-other {
+      background-color: #FFFFFF;
+      color: #111827;
+      border-radius: 4px 16px 16px 16px;
+      position: relative;
+    }
+    .bubble-other::after {
+      content: '';
+      position: absolute;
+      top: 4px;
+      left: -6px;
+      width: 0;
+      height: 0;
+      border-style: solid;
+      border-width: 0 10px 10px 0;
+      border-color: transparent #FFFFFF transparent transparent;
+      transform: rotate(15deg);
+    }
+    .theme-dark .bubble-other {
+      background-color: #2B323C;
+      color: #F3F4F6;
+    }
+    .theme-dark .bubble-other::after {
+      border-color: transparent #2B323C transparent transparent;
+    }
+
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+      30% { transform: translateY(-4px); opacity: 1; }
+    }
+    .typing-dot { animation: typingBounce 1.2s infinite ease-in-out; }
+    .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+    @keyframes callPulse {
+      0% { transform: scale(1); opacity: 0.6; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .call-ring { animation: callPulse 1.8s infinite ease-out; }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translate(-50%, 12px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-anim { animation: fadeSlideUp 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden select-none sm:select-auto">
+
+  <div id="app" class="flex h-full w-full bg-white overflow-hidden">
+
+    <!-- Desktop Left Navigation Rail -->
+    <nav class="hidden md:flex flex-col items-center justify-between w-16 bg-[#2A303C] text-gray-400 py-4 shrink-0 z-20">
+      <div class="flex flex-col items-center gap-6 w-full">
+        <div class="w-10 h-10 rounded-xl bg-[#06C755] flex items-center justify-center text-white font-bold text-lg shadow-md" title="LINETalk">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C6.48 2 2 5.92 2 10.75c0 3.05 1.79 5.74 4.5 7.28-.16.58-.58 2.1-.66 2.42-.11.41.15.4.31.29.13-.09 2.02-1.37 2.84-1.93.96.26 1.97.4 3.01.4 5.52 0 10-3.92 10-8.46C22 5.92 17.52 2 12 2z"/>
+          </svg>
+        </div>
+
+        <button id="nav-friends" class="nav-btn relative w-11 h-11 rounded-xl flex items-center justify-center hover:bg-white/10 hover:text-white transition" title="オンライン中のユーザー">
+          <i data-lucide="users" class="w-5 h-5"></i>
+          <span id="online-count-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-[#2A303C]">1</span>
+        </button>
+
+        <button id="nav-chats" class="nav-btn relative w-11 h-11 rounded-xl flex items-center justify-center bg-white/15 text-white transition" title="トークルーム">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span id="total-unread-badge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#06C755] text-white text-[10px] font-bold flex items-center justify-center border-2 border-[#2A303C]">0</span>
+        </button>
+
+        <button id="nav-settings" class="nav-btn relative w-11 h-11 rounded-xl flex items-center justify-center hover:bg-white/10 hover:text-white transition" title="設定">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <button id="my-avatar-rail" class="w-10 h-10 rounded-full overflow-hidden border-2 border-[#06C755] hover:opacity-90 transition flex items-center justify-center text-white font-bold text-sm" title="このタブのユーザーを変更">
+        あ
+      </button>
+    </nav>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar-pane" class="w-full md:w-80 lg:w-96 flex flex-col border-r border-gray-200 bg-white h-full shrink-0 z-10">
+
+      <!-- Active Tab User Banner -->
+      <div class="px-4 py-2 bg-emerald-50/80 border-b border-emerald-100 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="banner-user-dot" class="w-2.5 h-2.5 rounded-full bg-[#06C755] shrink-0"></span>
+          <p class="text-xs text-gray-700 truncate">
+            あなたは <strong id="banner-user-name" class="text-gray-900"></strong> として参加中
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-change-user" class="text-[11px] font-semibold text-[#05B34C] hover:underline">名前変更</button>
+          <span class="text-gray-300">|</span>
+          <button id="btn-open-new-tab" class="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5" title="新しいタブで開いて2人目のユーザーとして参加">
+            <span>別タブで開く</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sidebar Header -->
+      <header class="px-4 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="md:hidden w-7 h-7 rounded-lg bg-[#06C755] flex items-center justify-center text-white">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C6.48 2 2 5.92 2 10.75c0 3.05 1.79 5.74 4.5 7.28-.16.58-.58 2.1-.66 2.42-.11.41.15.4.31.29.13-.09 2.02-1.37 2.84-1.93.96.26 1.97.4 3.01.4 5.52 0 10-3.92 10-8.46C22 5.92 17.52 2 12 2z"/>
+            </svg>
+          </span>
+          <h1 id="sidebar-title" class="text-lg font-bold text-gray-900">トーク</h1>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-add-friend" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition" title="フレンド追加">
+            <i data-lucide="user-plus" class="w-5 h-5"></i>
+          </button>
+          <button id="btn-new-chat" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition" title="新しいトークルームを作成">
+            <i data-lucide="message-square-plus" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Search Input -->
+      <div id="sidebar-search-wrap" class="px-3 py-2.5 border-b border-gray-100 shrink-0">
+        <div class="relative flex items-center">
+          <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 pointer-events-none"></i>
+          <input
+            id="sidebar-search"
+            type="text"
+            placeholder="トークルームやユーザーを検索"
+            class="w-full pl-9 pr-8 py-2 bg-gray-100 rounded-lg text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#06C755]/40 focus:bg-white transition"
+          />
+          <button id="btn-clear-search" class="hidden absolute right-2.5 text-gray-400 hover:text-gray-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Sidebar Dynamic Content -->
+      <div id="sidebar-content" class="flex-1 overflow-y-auto"></div>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="md:hidden flex items-center justify-around border-t border-gray-200 bg-white py-2 shrink-0">
+        <button id="mob-nav-friends" class="flex flex-col items-center gap-0.5 text-gray-500 px-4 py-1">
+          <i data-lucide="users" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">参加者</span>
+        </button>
+        <button id="mob-nav-chats" class="relative flex flex-col items-center gap-0.5 text-[#06C755] px-4 py-1">
+          <i data-lucide="message-circle" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">トーク</span>
+          <span id="mob-unread-badge" class="hidden absolute top-0 right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#06C755] text-white text-[9px] font-bold flex items-center justify-center">0</span>
+        </button>
+        <button id="mob-nav-settings" class="flex flex-col items-center gap-0.5 text-gray-500 px-4 py-1">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+          <span class="text-[10px] font-medium">設定</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Main Chat Room Pane -->
+    <main id="chat-pane" class="hidden md:flex flex-1 flex-col h-full relative min-w-0 theme-classic">
+
+      <div id="empty-chat-state" class="hidden flex-1 flex flex-col items-center justify-center bg-[#F8F9FA] text-gray-400 p-6">
+        <div class="w-20 h-20 rounded-full bg-[#06C755]/10 text-[#06C755] flex items-center justify-center mb-4">
+          <i data-lucide="message-circle" class="w-10 h-10"></i>
+        </div>
+        <p class="text-base font-semibold text-gray-600">トークルームを選択してください</p>
+        <p class="text-xs text-gray-400 mt-1">別タブで同じページを開くと、異なるユーザーとしてリアルタイムに会話できます</p>
+      </div>
+
+      <div id="active-chat-container" class="flex flex-col h-full w-full">
+
+        <!-- Chat Header -->
+        <header id="chat-header" class="px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur-sm border-b border-gray-200/80 flex items-center justify-between shrink-0 z-10">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="btn-back-mobile" class="md:hidden p-1.5 -ml-1 rounded-full hover:bg-gray-100 text-gray-700" title="戻る">
+              <i data-lucide="chevron-left" class="w-6 h-6"></i>
+            </button>
+            <div id="chat-header-avatar" class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center font-bold text-white shadow-sm"></div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h2 id="chat-header-name" class="text-sm sm:text-base font-bold text-gray-900 truncate"></h2>
+                <span id="chat-header-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-[#05B34C] font-semibold shrink-0"></span>
+              </div>
+              <p id="chat-header-status" class="text-[11px] text-gray-500 truncate"></p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btn-inchat-search" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition" title="トーク内検索">
+              <i data-lucide="search" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-voice-call" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition" title="音声通話">
+              <i data-lucide="phone" class="w-5 h-5"></i>
+            </button>
+            <div class="relative">
+              <button id="btn-chat-menu" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition" title="メニュー">
+                <i data-lucide="menu" class="w-5 h-5"></i>
+              </button>
+              <div id="chat-menu-dropdown" class="hidden absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-1.5 z-30 text-sm text-gray-700">
+                <button id="menu-pin-chat" class="w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center gap-2.5">
+                  <i data-lucide="pin" class="w-4 h-4 text-gray-500"></i>
+                  <span id="menu-pin-label">ピン留め</span>
+                </button>
+                <button id="menu-mute-chat" class="w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center gap-2.5">
+                  <i data-lucide="bell-off" class="w-4 h-4 text-gray-500"></i>
+                  <span id="menu-mute-label">通知オフ</span>
+                </button>
+                <div class="my-1 border-t border-gray-100"></div>
+                <button id="menu-clear-chat" class="w-full px-4 py-2 text-left hover:bg-red-50 text-red-600 flex items-center gap-2.5">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  <span>トーク履歴を削除</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- In-Chat Search Bar -->
+        <div id="inchat-search-bar" class="hidden px-4 py-2 bg-white border-b border-gray-200 flex items-center gap-2 shrink-0">
+          <i data-lucide="search" class="w-4 h-4 text-gray-400"></i>
+          <input id="inchat-search-input" type="text" placeholder="メッセージを検索..." class="flex-1 text-sm focus:outline-none bg-transparent text-gray-800" />
+          <span id="inchat-search-count" class="text-xs text-gray-400"></span>
+          <button id="btn-close-inchat-search" class="p-1 rounded hover:bg-gray-100 text-gray-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Messages Scroll Area -->
+        <div id="messages-area" class="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-3"></div>
+
+        <!-- Reply Preview Banner -->
+        <div id="reply-banner" class="hidden px-4 py-2 bg-white/95 border-t border-gray-200 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2 min-w-0 border-l-4 border-[#06C755] pl-2.5">
+            <div class="min-w-0">
+              <p id="reply-banner-sender" class="text-xs font-bold text-[#06C755] truncate"></p>
+              <p id="reply-banner-text" class="text-xs text-gray-600 truncate"></p>
+            </div>
+          </div>
+          <button id="btn-cancel-reply" class="p-1 rounded-full hover:bg-gray-100 text-gray-400 shrink-0">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Sticker Tray -->
+        <div id="sticker-tray" class="hidden bg-white border-t border-gray-200 p-3 shrink-0">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-gray-500">スタンプ（タップで送信）</span>
+            <button id="btn-close-sticker" class="text-gray-400 hover:text-gray-600">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="sticker-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-48 overflow-y-auto"></div>
+        </div>
+
+        <!-- Attach Tray -->
+        <div id="attach-tray" class="hidden bg-white border-t border-gray-200 p-3 shrink-0">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-gray-500">メニュー</span>
+            <button id="btn-close-attach" class="text-gray-400 hover:text-gray-600">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div class="flex items-center gap-4">
+            <label class="flex flex-col items-center gap-1.5 cursor-pointer group">
+              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 group-hover:bg-blue-100 flex items-center justify-center transition">
+                <i data-lucide="image" class="w-6 h-6"></i>
+              </div>
+              <span class="text-xs text-gray-600">写真</span>
+              <input id="input-image-file" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button id="btn-send-sample-photo" class="flex flex-col items-center gap-1.5 group">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100 flex items-center justify-center transition">
+                <i data-lucide="camera" class="w-6 h-6"></i>
+              </div>
+              <span class="text-xs text-gray-600">ランチ写真</span>
+            </button>
+            <button id="btn-send-location" class="flex flex-col items-center gap-1.5 group">
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 group-hover:bg-amber-100 flex items-center justify-center transition">
+                <i data-lucide="map-pin" class="w-6 h-6"></i>
+              </div>
+              <span class="text-xs text-gray-600">位置情報</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <footer class="bg-white border-t border-gray-200 px-2 sm:px-3 py-2 flex items-end gap-1.5 sm:gap-2 shrink-0 z-10">
+          <button id="btn-toggle-attach" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition shrink-0" title="追加メニュー">
+            <i data-lucide="plus" class="w-5 h-5"></i>
+          </button>
+          <button id="btn-toggle-sticker" class="p-2 rounded-full hover:bg-gray-100 text-gray-600 transition shrink-0" title="スタンプ">
+            <i data-lucide="smile" class="w-5 h-5"></i>
+          </button>
+          <div class="flex-1 bg-gray-100 rounded-2xl px-3.5 py-2 flex items-center">
+            <textarea
+              id="message-input"
+              rows="1"
+              placeholder="メッセージを入力"
+              class="w-full bg-transparent text-sm text-gray-900 placeholder-gray-400 focus:outline-none resize-none max-h-28 leading-5"
+            ></textarea>
+          </div>
+          <button id="btn-send-msg" class="p-2.5 rounded-full bg-gray-200 text-gray-400 transition shrink-0 cursor-not-allowed" disabled title="送信">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <!-- Tab User Profile Modal -->
+  <div id="modal-user-profile" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <h3 class="font-bold text-gray-900">このタブのユーザー設定</h3>
+        <button id="btn-close-user-modal" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <p class="text-xs text-gray-500 leading-relaxed">
+          別々のタブやウィンドウで異なる名前を設定すると、複数人でのリアルタイム会話ができます。
+        </p>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">ニックネーム</label>
+          <input id="modal-user-name-input" type="text" placeholder="例：たろう / はなこ" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">フレンドID（他の人に教える用）</label>
+          <div class="flex items-center gap-2">
+            <input id="modal-user-handle-input" type="text" readonly class="flex-1 px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-700 font-mono" />
+            <button id="btn-copy-my-handle" type="button" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-semibold text-gray-700 transition shrink-0">コピー</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1.5">アイコンカラー</label>
+          <div id="user-color-picker" class="flex items-center gap-2"></div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-gray-50 flex justify-end gap-2">
+        <button id="btn-save-user-profile" class="w-full py-2.5 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">この名前で参加する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Friend Modal -->
+  <div id="modal-add-friend" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <h3 class="font-bold text-gray-900">フレンド追加</h3>
+        <button id="btn-close-add-friend" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[11px] text-gray-500">あなたのフレンドID</p>
+            <p id="add-friend-my-handle" class="text-sm font-bold font-mono text-gray-900 truncate"></p>
+          </div>
+          <button id="btn-copy-handle-2" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs font-semibold text-[#05B34C] hover:bg-emerald-50 transition shrink-0">IDコピー</button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">フレンドIDまたは名前で検索して追加</label>
+          <div class="flex gap-2">
+            <input id="friend-search-input" type="text" placeholder="例：@misaki_1234 または 名前" class="flex-1 px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+            <button id="btn-search-add-friend" type="button" class="px-4 py-2 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-sm font-semibold transition shrink-0">追加</button>
+          </div>
+          <p id="friend-search-feedback" class="text-xs text-gray-500 mt-1.5"></p>
+        </div>
+
+        <div class="pt-2 border-t border-gray-100">
+          <p class="text-xs font-semibold text-gray-500 mb-2">今オンラインの他のタブから追加</p>
+          <div id="online-discover-list" class="space-y-2 max-h-44 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Room Modal -->
+  <div id="modal-new-chat" class="hidden fixed inset-0 bg-black/40 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <h3 class="font-bold text-gray-900">新しいトークルームを作成</h3>
+        <button id="btn-close-new-chat" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">ルーム名</label>
+          <input id="new-chat-name" type="text" placeholder="例：週末キャンプ計画" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">説明（任意）</label>
+          <input id="new-chat-bio" type="text" placeholder="例：日程と持ち物を相談する部屋" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-gray-50 flex justify-end gap-2">
+        <button id="btn-cancel-new-chat" class="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-200/70 transition">キャンセル</button>
+        <button id="btn-create-new-chat" class="px-5 py-2 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">作成する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Voice Call Simulation Modal -->
+  <div id="modal-call" class="hidden fixed inset-0 bg-[#1B222C]/95 z-50 flex flex-col items-center justify-between py-14 px-6 text-white">
+    <div class="text-center">
+      <p id="call-status-text" class="text-sm text-emerald-400 font-medium tracking-wide">発信中...</p>
+      <h3 id="call-partner-name" class="text-2xl font-bold mt-2"></h3>
+      <p id="call-timer" class="text-sm text-gray-400 mt-1 font-mono hidden">00:00</p>
+    </div>
+
+    <div class="relative flex items-center justify-center">
+      <div class="absolute w-36 h-36 rounded-full bg-[#06C755]/30 call-ring"></div>
+      <div id="call-partner-avatar" class="w-28 h-28 rounded-full flex items-center justify-center text-3xl font-bold shadow-2xl relative z-10"></div>
+    </div>
+
+    <div class="flex items-center gap-8">
+      <button id="btn-toggle-mic" class="flex flex-col items-center gap-2 text-gray-300 hover:text-white transition">
+        <div class="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center">
+          <i id="mic-icon" data-lucide="mic" class="w-6 h-6"></i>
+        </div>
+        <span class="text-xs">ミュート</span>
+      </button>
+      <button id="btn-end-call" class="flex flex-col items-center gap-2 text-white">
+        <div class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center shadow-lg transition">
+          <i data-lucide="phone-off" class="w-7 h-7"></i>
+        </div>
+        <span class="text-xs">通話終了</span>
+      </button>
+      <button id="btn-toggle-speaker" class="flex flex-col items-center gap-2 text-gray-300 hover:text-white transition">
+        <div class="w-14 h-14 rounded-full bg-white/10 flex items-center justify-center">
+          <i data-lucide="volume-2" class="w-6 h-6"></i>
+        </div>
+        <span class="text-xs">スピーカー</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-box" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg z-50 toast-anim pointer-events-none"></div>
+
+  <script>
+    (() => {
+      const SHARED_STORAGE_KEY = 'linetalk_shared_rooms_v2';
+      const SESSION_USER_KEY = 'linetalk_tab_user_v2';
+      const PRESENCE_KEY = 'linetalk_presence_v2';
+      const DIRECTORY_KEY = 'linetalk_user_directory_v2';
+      const FRIENDS_KEY_PREFIX = 'linetalk_friends_of_';
+      const CHANNEL_NAME = 'linetalk_realtime_channel_v2';
+
+      const USER_COLORS = ['#06C755', '#3B82F6', '#EC4899', '#F59E0B', '#8B5CF6', '#EF4444', '#14B8A6'];
+
+      const STICKERS = [
+        { id: 'ok', label: '了解！', bg: '#E6F9ED', border: '#06C755', emoji: '👍', text: 'りょうかい！' },
+        { id: 'thanks', label: 'ありがとう', bg: '#FFF1F2', border: '#FB7185', emoji: '🙏', text: 'ありがとう！' },
+        { id: 'otsukare', label: 'お疲れさま', bg: '#EFF6FF', border: '#60A5FA', emoji: '☕', text: 'おつかれさま！' },
+        { id: 'laugh', label: '笑', bg: '#FEF9C3', border: '#FACC15', emoji: '😂', text: 'めっちゃ笑ったｗ' },
+        { id: 'love', label: 'いいね', bg: '#FDF2F8', border: '#F472B6', emoji: '❤️', text: 'さいこう〜！' },
+        { id: 'sorry', label: 'ごめん', bg: '#F3F4F6', border: '#9CA3AF', emoji: '🙇', text: 'ごめんね！' },
+        { id: 'fight', label: 'ファイト', bg: '#FFF7ED', border: '#FB923C', emoji: '🔥', text: 'ファイト！！' },
+        { id: 'goodnight', label: 'おやすみ', bg: '#EEF2FF', border: '#818CF8', emoji: '🌙', text: 'おやすみ〜' },
+        { id: 'morning', label: 'おはよう', bg: '#ECFEFF', border: '#22D3EE', emoji: '☀️', text: 'おはよう！' },
+        { id: 'surprise', label: 'えっ！？', bg: '#FAF5FF', border: '#C084FC', emoji: '😲', text: 'まじで！？' },
+        { id: 'cheers', label: '乾杯', bg: '#FEF3C7', border: '#F59E0B', emoji: '🍻', text: 'かんぱーい！' },
+        { id: 'wait', label: 'まって', bg: '#F0FDF4', border: '#4ADE80', emoji: '🐾', text: 'ちょっとまってね' }
+      ];
+
+      const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢'];
+
+      const getDefaultRooms = () => ([
+        {
+          id: 'room_lobby',
+          name: 'みんなの雑談ルーム',
+          initial: '雑',
+          color: '#06C755',
+          bio: '別タブで開いたメンバー全員で話せるロビーです',
+          pinned: true,
+          muted: false,
+          messages: [
+            {
+              id: 'welcome_1',
+              senderId: 'system_guide',
+              senderName: '案内',
+              senderColor: '#6B7280',
+              type: 'text',
+              text: 'ようこそ！別のタブでこのページを開いて名前を変えると、複数人でリアルタイムに会話できます✨',
+              time: nowTimeStr(),
+              date: '今日',
+              readBy: [],
+              reactions: ['👍']
+            }
+          ]
+        },
+        {
+          id: 'room_project',
+          name: 'プロジェクト連絡',
+          initial: '連',
+          color: '#3B82F6',
+          bio: '作業連絡や相談用のトークルーム',
+          pinned: false,
+          muted: false,
+          messages: []
+        },
+        {
+          id: 'room_lunch',
+          name: 'ランチ・カフェ相談',
+          initial: '食',
+          color: '#F59E0B',
+          bio: '今日どこ行く？を話すルーム',
+          pinned: false,
+          muted: false,
+          messages: []
+        }
+      ]);
+
+      // Per-tab User Identity (stored in sessionStorage so each tab is a different person!)
+      function initTabUser() {
+        try {
+          const raw = sessionStorage.getItem(SESSION_USER_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+
+        // Assign distinct default name based on currently active presence
+        const activeCount = Object.keys(readPresenceMap()).length;
+        const sampleNames = ['あおい', 'みさき', 'けんた', 'ようこ', 'しょう'];
+        const name = sampleNames[activeCount % sampleNames.length] + (activeCount >= sampleNames.length ? (activeCount + 1) : '');
+        const randNum = Math.floor(1000 + Math.random() * 9000);
+        const user = {
+          id: 'u_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          handle: '@user_' + randNum,
+          name,
+          color: USER_COLORS[activeCount % USER_COLORS.length],
+          status: 'オンライン'
+        };
+        saveTabUser(user);
+        return user;
+      }
+
+      function saveTabUser(user) {
+        try { sessionStorage.setItem(SESSION_USER_KEY, JSON.stringify(user)); } catch (e) {}
+        try {
+          const dir = readUserDirectory();
+          dir[user.id] = { id: user.id, handle: user.handle, name: user.name, color: user.color };
+          localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir));
+        } catch (e) {}
+      }
+
+      function readUserDirectory() {
+        try {
+          const raw = localStorage.getItem(DIRECTORY_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (e) { return {}; }
+      }
+
+      function loadMyFriends() {
+        try {
+          const raw = localStorage.getItem(FRIENDS_KEY_PREFIX + tabUser.id);
+          return raw ? JSON.parse(raw) : [];
+        } catch (e) { return []; }
+      }
+
+      function saveMyFriends(list) {
+        try { localStorage.setItem(FRIENDS_KEY_PREFIX + tabUser.id, JSON.stringify(list)); } catch (e) {}
+      }
+
+      function copyTextSafe(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('IDをコピーしました: ' + text)).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('IDをコピーしました: ' + text); } catch (e) {}
+        ta.remove();
+      }
+
+      function loadRooms() {
+        try {
+          const raw = localStorage.getItem(SHARED_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length) return parsed;
+          }
+        } catch (e) {}
+        const def = getDefaultRooms();
+        saveRooms(def);
+        return def;
+      }
+
+      function saveRooms(rooms) {
+        try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(rooms)); } catch (e) {}
+      }
+
+      function readPresenceMap() {
+        try {
+          const raw = localStorage.getItem(PRESENCE_KEY);
+          const map = raw ? JSON.parse(raw) : {};
+          const now = Date.now();
+          const clean = {};
+          Object.keys(map).forEach(k => {
+            if (now - map[k].lastSeen < 12000) clean[k] = map[k];
+          });
+          return clean;
+        } catch (e) {
+          return {};
+        }
+      }
+
+      function writeMyPresence(isTypingRoomId = null) {
+        try {
+          const map = readPresenceMap();
+          map[tabUser.id] = {
+            id: tabUser.id,
+            handle: tabUser.handle || '@user',
+            name: tabUser.name,
+            color: tabUser.color,
+            activeRoomId: activeRoomId,
+            typingRoomId: isTypingRoomId,
+            lastSeen: Date.now()
+          };
+          localStorage.setItem(PRESENCE_KEY, JSON.stringify(map));
+        } catch (e) {}
+      }
+
+      function removeMyPresence() {
+        try {
+          const map = readPresenceMap();
+          delete map[tabUser.id];
+          localStorage.setItem(PRESENCE_KEY, JSON.stringify(map));
+        } catch (e) {}
+      }
+
+      let tabUser = initTabUser();
+      let rooms = loadRooms();
+      let activeTab = 'chats';
+      let activeRoomId = rooms[0] ? rooms[0].id : null;
+      let mobileShowingChat = false;
+      let unreadByRoom = {};
+      let localSettings = {
+        theme: 'classic',
+        enterToSend: true
+      };
+      let replyTarget = null;
+      let searchQuery = '';
+      let inChatSearchQuery = '';
+      let typingTimeout = null;
+      let callInterval = null;
+      let callSeconds = 0;
+      let micMuted = false;
+
+      // BroadcastChannel for instant cross-tab sync
+      let bc = null;
+      try {
+        bc = new BroadcastChannel(CHANNEL_NAME);
+        bc.onmessage = (ev) => handleSyncEvent(ev.data);
+      } catch (e) {}
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === SHARED_STORAGE_KEY || e.key === PRESENCE_KEY) {
+          syncFromStorage();
+        }
+      });
+
+      function broadcast(type, payload = {}) {
+        if (!bc) return;
+        try { bc.postMessage({ type, senderId: tabUser.id, ...payload }); } catch (e) {}
+      }
+
+      function handleSyncEvent(data) {
+        if (!data || data.senderId === tabUser.id) return;
+        if (data.type === 'ROOMS_UPDATED') {
+          const prevRooms = rooms;
+          rooms = loadRooms();
+          // Increment unread for rooms not currently open
+          rooms.forEach(r => {
+            const oldR = prevRooms.find(x => x.id === r.id);
+            const oldLen = oldR ? oldR.messages.length : 0;
+            if (r.messages.length > oldLen) {
+              const isViewing = (r.id === activeRoomId) && (window.innerWidth >= 768 || mobileShowingChat);
+              if (!isViewing) {
+                unreadByRoom[r.id] = (unreadByRoom[r.id] || 0) + (r.messages.length - oldLen);
+              }
+            }
+          });
+          markActiveRoomAsRead();
+          renderAll();
+        } else if (data.type === 'PRESENCE_UPDATED' || data.type === 'TYPING') {
+          renderSidebarContent();
+          renderChatHeaderAndTyping();
+        }
+      }
+
+      function syncFromStorage() {
+        rooms = loadRooms();
+        markActiveRoomAsRead();
+        renderAll();
+      }
+
+      function markActiveRoomAsRead() {
+        const room = getActiveRoom();
+        if (!room) return;
+        const isViewing = window.innerWidth >= 768 || mobileShowingChat;
+        if (!isViewing) return;
+
+        unreadByRoom[room.id] = 0;
+        let changed = false;
+        room.messages.forEach(m => {
+          if (m.senderId !== tabUser.id) {
+            m.readBy = m.readBy || [];
+            if (!m.readBy.includes(tabUser.id)) {
+              m.readBy.push(tabUser.id);
+              changed = true;
+            }
+          }
+        });
+        if (changed) {
+          saveRooms(rooms);
+          broadcast('ROOMS_UPDATED');
+        }
+      }
+
+      function nowTimeStr() {
+        const d = new Date();
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function showToast(msg) {
+        const box = document.getElementById('toast-box');
+        box.textContent = msg;
+        box.classList.remove('hidden');
+        clearTimeout(box._timer);
+        box._timer = setTimeout(() => box.classList.add('hidden'), 2500);
+      }
+
+      function getActiveRoom() {
+        return rooms.find(r => r.id === activeRoomId) || null;
+      }
+
+      function applyTheme() {
+        const pane = document.getElementById('chat-pane');
+        pane.classList.remove('theme-classic', 'theme-mint', 'theme-sakura', 'theme-dark');
+        pane.classList.add('theme-' + (localSettings.theme || 'classic'));
+      }
+
+      function updateMobileLayout() {
+        const sidebar = document.getElementById('sidebar-pane');
+        const chatPane = document.getElementById('chat-pane');
+        const isDesktop = window.innerWidth >= 768;
+        if (isDesktop) {
+          sidebar.classList.remove('hidden');
+          chatPane.classList.remove('hidden');
+          chatPane.classList.add('flex');
+        } else {
+          if (mobileShowingChat && activeRoomId) {
+            sidebar.classList.add('hidden');
+            chatPane.classList.remove('hidden');
+            chatPane.classList.add('flex');
+          } else {
+            sidebar.classList.remove('hidden');
+            chatPane.classList.add('hidden');
+            chatPane.classList.remove('flex');
+          }
+        }
+      }
+
+      function updateBadges() {
+        const totalUnread = rooms.reduce((sum, r) => sum + (r.muted ? 0 : (unreadByRoom[r.id] || 0)), 0);
+        [document.getElementById('total-unread-badge'), document.getElementById('mob-unread-badge')].forEach(el => {
+          if (!el) return;
+          if (totalUnread > 0) {
+            el.textContent = totalUnread > 99 ? '99+' : totalUnread;
+            el.classList.remove('hidden');
+          } else {
+            el.classList.add('hidden');
+          }
+        });
+
+        const onlineCount = Object.keys(readPresenceMap()).length;
+        const onlineBadge = document.getElementById('online-count-badge');
+        if (onlineBadge) {
+          onlineBadge.textContent = onlineCount;
+          onlineBadge.classList.toggle('hidden', onlineCount === 0);
+        }
+      }
+
+      function renderUserBannerAndNav() {
+        document.getElementById('banner-user-name').textContent = tabUser.name;
+        document.getElementById('banner-user-dot').style.backgroundColor = tabUser.color;
+        const railAv = document.getElementById('my-avatar-rail');
+        railAv.textContent = tabUser.name.slice(0, 1);
+        railAv.style.backgroundColor = tabUser.color;
+
+        const titles = { friends: '参加中のメンバー', chats: 'トークルーム', settings: '設定' };
+        document.getElementById('sidebar-title').textContent = titles[activeTab];
+        document.getElementById('sidebar-search-wrap').classList.toggle('hidden', activeTab === 'settings');
+        document.getElementById('btn-new-chat').classList.toggle('hidden', activeTab === 'settings');
+
+        ['friends', 'chats', 'settings'].forEach(t => {
+          const desk = document.getElementById('nav-' + t);
+          const mob = document.getElementById('mob-nav-' + t);
+          if (desk) {
+            desk.classList.toggle('bg-white/15', activeTab === t);
+            desk.classList.toggle('text-white', activeTab === t);
+          }
+          if (mob) {
+            mob.classList.toggle('text-[#06C755]', activeTab === t);
+            mob.classList.toggle('text-gray-500', activeTab !== t);
+          }
+        });
+      }
+
+      function getLastPreview(room) {
+        if (!room.messages.length) return 'まだメッセージはありません';
+        const last = room.messages[room.messages.length - 1];
+        const prefix = last.senderId === tabUser.id ? '自分: ' : `${last.senderName}: `;
+        if (last.type === 'sticker') return prefix + '[スタンプ]';
+        if (last.type === 'image') return prefix + '[写真]';
+        if (last.type === 'location') return prefix + '[位置情報]';
+        return prefix + last.text;
+      }
+
+      function renderSidebarContent() {
+        const container = document.getElementById('sidebar-content');
+        const q = searchQuery.trim().toLowerCase();
+        const presence = readPresenceMap();
+        const onlineUsers = Object.values(presence);
+
+        if (activeTab === 'chats') {
+          const sorted = [...rooms]
+            .filter(r => !q || r.name.toLowerCase().includes(q) || getLastPreview(r).toLowerCase().includes(q))
+            .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+
+          if (!sorted.length) {
+            container.innerHTML = `<div class="p-8 text-center text-sm text-gray-400">該当するトークルームがありません</div>`;
+            return;
+          }
+
+          container.innerHTML = sorted.map(room => {
+            const isActive = room.id === activeRoomId;
+            const unread = unreadByRoom[room.id] || 0;
+            const typingHere = onlineUsers.filter(u => u.id !== tabUser.id && u.typingRoomId === room.id);
+            const previewText = typingHere.length
+              ? `<span class="text-[#06C755] font-medium">${escapeHtml(typingHere[0].name)}が入力中...</span>`
+              : escapeHtml(getLastPreview(room));
+            const lastTime = room.messages.length ? escapeHtml(room.messages[room.messages.length - 1].time) : '';
+
+            return `
+              <button data-room-id="${room.id}" class="chat-list-item w-full px-4 py-3 flex items-center gap-3 text-left transition border-b border-gray-50 ${isActive ? 'bg-[#06C755]/10' : 'hover:bg-gray-50'}">
+                <div class="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-base shadow-sm shrink-0" style="background-color:${room.color}">
+                  ${escapeHtml(room.initial)}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1 min-w-0">
+                      ${room.pinned ? `<i data-lucide="pin" class="w-3 h-3 text-[#06C755] shrink-0"></i>` : ''}
+                      <span class="font-semibold text-sm text-gray-900 truncate">${escapeHtml(room.name)}</span>
+                      ${room.muted ? `<i data-lucide="bell-off" class="w-3 h-3 text-gray-400 shrink-0"></i>` : ''}
+                    </div>
+                    <span class="text-[11px] text-gray-400 shrink-0">${lastTime}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 mt-0.5">
+                    <p class="text-xs text-gray-500 truncate">${previewText}</p>
+                    ${unread > 0 ? `<span class="min-w-[20px] h-5 px-1.5 rounded-full ${room.muted ? 'bg-gray-300' : 'bg-[#06C755]'} text-white text-[11px] font-bold flex items-center justify-center shrink-0">${unread}</span>` : ''}
+                  </div>
+                </div>
+              </button>
+            `;
+          }).join('');
+
+          container.querySelectorAll('.chat-list-item').forEach(btn => {
+            btn.addEventListener('click', () => selectRoom(btn.dataset.roomId));
+          });
+        } else if (activeTab === 'friends') {
+          const myFriends = loadMyFriends().filter(f => !q || f.name.toLowerCase().includes(q) || (f.handle || '').toLowerCase().includes(q));
+          const otherOnline = onlineUsers.filter(u => u.id !== tabUser.id && (!q || u.name.toLowerCase().includes(q)));
+          container.innerHTML = `
+            <div class="px-4 py-3 bg-gray-50 border-b border-gray-100 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0" style="background-color:${tabUser.color}">
+                  ${escapeHtml(tabUser.name.slice(0, 1))}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-gray-900 truncate">${escapeHtml(tabUser.name)}</p>
+                  <p class="text-[11px] font-mono text-gray-500 truncate">ID: ${escapeHtml(tabUser.handle || '@user')}</p>
+                </div>
+              </div>
+              <button id="btn-open-add-friend-inline" class="px-3 py-1.5 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                <span>追加</span>
+              </button>
+            </div>
+
+            <div class="px-4 py-2 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">フレンド (${myFriends.length}人)</div>
+            ${myFriends.length ? myFriends.map(f => {
+              const isOnline = onlineUsers.some(u => u.id === f.id);
+              return `
+                <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-gray-50 hover:bg-gray-50">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="relative shrink-0">
+                      <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm" style="background-color:${f.color}">
+                        ${escapeHtml(f.name.slice(0, 1))}
+                      </div>
+                      ${isOnline ? '<span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#06C755] border-2 border-white"></span>' : ''}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-gray-900 truncate">${escapeHtml(f.name)}</p>
+                      <p class="text-[11px] font-mono text-gray-400 truncate">${escapeHtml(f.handle || '')}</p>
+                    </div>
+                  </div>
+                  <button data-friend-id="${f.id}" class="btn-start-dm px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#05B34C] text-xs font-semibold shrink-0 transition">トーク</button>
+                </div>
+              `;
+            }).join('') : `<div class="px-4 py-4 text-xs text-gray-400">まだフレンドがいません。「追加」からIDやオンラインメンバーを追加できます。</div>`}
+
+            <div class="px-4 py-2 mt-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider border-t border-gray-100">オンライン中の他のユーザー (${otherOnline.length}人)</div>
+            ${otherOnline.length ? otherOnline.map(u => {
+              const already = loadMyFriends().some(f => f.id === u.id);
+              return `
+                <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-gray-50">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="relative shrink-0">
+                      <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-sm" style="background-color:${u.color}">
+                        ${escapeHtml(u.name.slice(0, 1))}
+                      </div>
+                      <span class="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#06C755] border-2 border-white"></span>
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-gray-900 truncate">${escapeHtml(u.name)}</p>
+                      <p class="text-[11px] font-mono text-gray-400 truncate">${escapeHtml(u.handle || '')}</p>
+                    </div>
+                  </div>
+                  ${already
+                    ? `<span class="text-[11px] text-gray-400 font-medium shrink-0">追加済み</span>`
+                    : `<button data-user-id="${u.id}" class="btn-quick-add-friend px-3 py-1.5 rounded-lg border border-[#06C755] text-[#06C755] hover:bg-[#06C755]/10 text-xs font-semibold shrink-0 transition">+ 追加</button>`}
+                </div>
+              `;
+            }).join('') : `<div class="px-4 py-4 text-xs text-gray-400">他のタブが開かれるとここに表示されます。</div>`}
+          `;
+
+          const inlineAddBtn = document.getElementById('btn-open-add-friend-inline');
+          if (inlineAddBtn) inlineAddBtn.addEventListener('click', openAddFriendModal);
+
+          container.querySelectorAll('.btn-quick-add-friend').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const target = onlineUsers.find(u => u.id === btn.dataset.userId);
+              if (target) addFriendRecord(target);
+            });
+          });
+
+          container.querySelectorAll('.btn-start-dm').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const friend = loadMyFriends().find(f => f.id === btn.dataset.friendId);
+              if (friend) openOrCreateDM(friend);
+            });
+          });
+        } else if (activeTab === 'settings') {
+          const themes = [
+            { id: 'classic', name: 'クラシック', color: '#7494C0' },
+            { id: 'mint', name: 'ミント', color: '#DDF3E4' },
+            { id: 'sakura', name: 'サクラ', color: '#FCE8EC' },
+            { id: 'dark', name: 'ダーク', color: '#1B2028' }
+          ];
+          container.innerHTML = `
+            <div class="p-4 space-y-5">
+              <div class="space-y-3">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">このタブの表示名</h3>
+                <input id="setting-user-name" type="text" value="${escapeHtml(tabUser.name)}" class="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+              </div>
+
+              <div class="space-y-2.5 pt-2 border-t border-gray-100">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">背景テーマ</h3>
+                <div class="grid grid-cols-2 gap-2">
+                  ${themes.map(th => `
+                    <button data-theme="${th.id}" class="theme-pick-btn flex items-center gap-2.5 p-2.5 rounded-xl border-2 text-left text-xs font-semibold transition ${localSettings.theme === th.id ? 'border-[#06C755] bg-[#06C755]/5 text-gray-900' : 'border-gray-100 hover:border-gray-200 text-gray-600'}">
+                      <span class="w-5 h-5 rounded-full border border-black/10 shrink-0" style="background-color:${th.color}"></span>
+                      <span>${th.name}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="space-y-3 pt-2 border-t border-gray-100">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">入力設定</h3>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span class="text-sm text-gray-700">Enterキーで送信</span>
+                  <input id="setting-entersend" type="checkbox" ${localSettings.enterToSend ? 'checked' : ''} class="w-4 h-4 accent-[#06C755]" />
+                </label>
+              </div>
+
+              <div class="pt-3 border-t border-gray-100">
+                <button id="btn-reset-demo" class="w-full py-2.5 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 transition">
+                  全トークルームを初期状態に戻す
+                </button>
+              </div>
+            </div>
+          `;
+
+          document.getElementById('setting-user-name').addEventListener('input', e => {
+            tabUser.name = e.target.value.trim() || 'ゲスト';
+            saveTabUser(tabUser);
+            writeMyPresence();
+            broadcast('PRESENCE_UPDATED');
+            renderUserBannerAndNav();
+          });
+          container.querySelectorAll('.theme-pick-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              localSettings.theme = btn.dataset.theme;
+              applyTheme();
+              renderSidebarContent();
+              showToast('背景テーマを変更しました');
+            });
+          });
+          document.getElementById('setting-entersend').addEventListener('change', e => {
+            localSettings.enterToSend = e.target.checked;
+          });
+          document.getElementById('btn-reset-demo').addEventListener('click', () => {
+            rooms = getDefaultRooms();
+            saveRooms(rooms);
+            activeRoomId = rooms[0].id;
+            broadcast('ROOMS_UPDATED');
+            renderAll();
+            showToast('全ルームをリセットしました');
+          });
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderStickerCard(stickerId) {
+        const st = STICKERS.find(s => s.id === stickerId) || STICKERS[0];
+        return `
+          <div class="inline-flex flex-col items-center justify-center px-4 py-3 rounded-2xl border-2 shadow-sm select-none" style="background-color:${st.bg}; border-color:${st.border}">
+            <span class="text-4xl leading-none mb-1">${st.emoji}</span>
+            <span class="text-xs font-bold text-gray-800 whitespace-nowrap">${escapeHtml(st.text)}</span>
+          </div>
+        `;
+      }
+
+      function renderChatHeaderAndTyping() {
+        const room = getActiveRoom();
+        if (!room) return;
+        const presence = Object.values(readPresenceMap());
+        const onlineCount = presence.length;
+        const typingUsers = presence.filter(u => u.id !== tabUser.id && u.typingRoomId === room.id);
+
+        document.getElementById('chat-header-badge').textContent = `オンライン ${onlineCount}人`;
+        document.getElementById('chat-header-status').textContent = typingUsers.length
+          ? `${typingUsers.map(u => u.name).join('・')} が入力中...`
+          : (room.bio || 'リアルタイム同期中');
+      }
+
+      function renderChatRoom() {
+        const room = getActiveRoom();
+        const emptyEl = document.getElementById('empty-chat-state');
+        const activeEl = document.getElementById('active-chat-container');
+
+        if (!room) {
+          emptyEl.classList.remove('hidden');
+          activeEl.classList.add('hidden');
+          return;
+        }
+        emptyEl.classList.add('hidden');
+        activeEl.classList.remove('hidden');
+
+        const avatar = document.getElementById('chat-header-avatar');
+        avatar.textContent = room.initial;
+        avatar.style.backgroundColor = room.color;
+        document.getElementById('chat-header-name').textContent = room.name;
+        document.getElementById('menu-pin-label').textContent = room.pinned ? 'ピン留め解除' : 'ピン留め';
+        document.getElementById('menu-mute-label').textContent = room.muted ? '通知オン' : '通知オフ';
+        renderChatHeaderAndTyping();
+
+        const msgArea = document.getElementById('messages-area');
+        const filterQ = inChatSearchQuery.trim().toLowerCase();
+        const msgs = filterQ
+          ? room.messages.filter(m => m.text && m.text.toLowerCase().includes(filterQ))
+          : room.messages;
+
+        document.getElementById('inchat-search-count').textContent = filterQ ? `${msgs.length}件` : '';
+
+        let html = '';
+        let lastDate = '';
+
+        msgs.forEach(m => {
+          if (m.date && m.date !== lastDate) {
+            lastDate = m.date;
+            html += `
+              <div class="flex justify-center my-2">
+                <span class="px-3 py-1 rounded-full bg-black/20 text-white text-[11px] font-medium backdrop-blur-[2px]">${escapeHtml(m.date)}</span>
+              </div>
+            `;
+          }
+
+          const isMe = m.senderId === tabUser.id;
+          let bodyHtml = '';
+
+          if (m.type === 'sticker') {
+            bodyHtml = renderStickerCard(m.stickerId);
+          } else if (m.type === 'image') {
+            bodyHtml = `
+              <div class="rounded-2xl overflow-hidden shadow-sm max-w-[240px] bg-white">
+                <img src="${m.imageUrl}" alt="送信画像" class="w-full h-auto max-h-60 object-cover block" />
+                ${m.text ? `<p class="px-3 py-2 text-xs text-gray-800">${escapeHtml(m.text)}</p>` : ''}
+              </div>
+            `;
+          } else if (m.type === 'location') {
+            bodyHtml = `
+              <div class="rounded-2xl overflow-hidden shadow-sm bg-white w-56 border border-gray-100">
+                <div class="h-24 bg-emerald-50 flex flex-col items-center justify-center text-emerald-600">
+                  <i data-lucide="map-pin" class="w-7 h-7"></i>
+                  <span class="text-[11px] font-semibold mt-1">現在地を共有</span>
+                </div>
+                <div class="px-3 py-2 text-xs text-gray-800 font-medium">${escapeHtml(m.text)}</div>
+              </div>
+            `;
+          } else {
+            const bubbleClass = isMe ? 'bubble-me' : 'bubble-other';
+            let formattedText = escapeHtml(m.text).replace(/\n/g, '<br>');
+            if (filterQ) {
+              const safeQ = escapeHtml(filterQ).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              formattedText = formattedText.replace(new RegExp(safeQ, 'gi'), match => `<mark class="bg-yellow-300 text-black rounded px-0.5">${match}</mark>`);
+            }
+            const replyHtml = m.replyTo
+              ? `<div class="mb-1.5 px-2 py-1 rounded bg-black/5 border-l-2 border-[#06C755] text-[11px] opacity-80 truncate">
+                  <span class="font-semibold">${escapeHtml(m.replyTo.senderName)}:</span> ${escapeHtml(m.replyTo.text)}
+                </div>`
+              : '';
+            bodyHtml = `<div class="${bubbleClass} px-3.5 py-2 text-sm leading-relaxed shadow-sm break-words max-w-full">${replyHtml}${formattedText}</div>`;
+          }
+
+          const reactionsHtml = (m.reactions && m.reactions.length)
+            ? `<div class="flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}">
+                ${m.reactions.map(r => `<span class="px-1.5 py-0.5 rounded-full bg-white/90 text-xs shadow-sm border border-gray-100">${r}</span>`).join('')}
+              </div>`
+            : '';
+
+          const readCount = (m.readBy || []).length;
+          const readLabel = isMe && readCount > 0 ? `<span class="font-medium">既読${readCount > 1 ? ' ' + readCount : ''}</span>` : '';
+
+          const metaHtml = `
+            <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} justify-end text-[10px] text-white/90 drop-shadow-sm shrink-0 leading-tight">
+              ${readLabel}
+              <span>${escapeHtml(m.time)}</span>
+            </div>
+          `;
+
+          if (isMe) {
+            html += `
+              <div class="group flex flex-col items-end" data-msg-id="${m.id}">
+                <div class="flex items-end gap-1.5 max-w-[82%] sm:max-w-[70%]">
+                  <div class="opacity-0 group-hover:opacity-100 transition flex items-center gap-0.5 mb-1">
+                    <button class="btn-msg-react p-1 rounded-full bg-black/25 hover:bg-black/40 text-white" data-msg-id="${m.id}" title="リアクション">
+                      <i data-lucide="smile-plus" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button class="btn-msg-reply p-1 rounded-full bg-black/25 hover:bg-black/40 text-white" data-msg-id="${m.id}" title="リプライ">
+                      <i data-lucide="corner-up-left" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                  ${metaHtml}
+                  <div class="min-w-0">${bodyHtml}</div>
+                </div>
+                ${reactionsHtml}
+              </div>
+            `;
+          } else {
+            html += `
+              <div class="group flex flex-col items-start" data-msg-id="${m.id}">
+                <div class="flex items-start gap-2 max-w-[85%] sm:max-w-[72%]">
+                  <div class="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm mt-0.5" style="background-color:${m.senderColor || '#6B7280'}">
+                    ${escapeHtml((m.senderName || '?').slice(0, 1))}
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-[11px] text-white/95 font-medium mb-0.5 drop-shadow-sm">${escapeHtml(m.senderName)}</p>
+                    <div class="flex items-end gap-1.5">
+                      <div class="min-w-0">${bodyHtml}</div>
+                      ${metaHtml}
+                      <div class="opacity-0 group-hover:opacity-100 transition flex items-center gap-0.5 mb-1">
+                        <button class="btn-msg-react p-1 rounded-full bg-black/25 hover:bg-black/40 text-white" data-msg-id="${m.id}" title="リアクション">
+                          <i data-lucide="smile-plus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button class="btn-msg-reply p-1 rounded-full bg-black/25 hover:bg-black/40 text-white" data-msg-id="${m.id}" title="リプライ">
+                          <i data-lucide="corner-up-left" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="pl-11">${reactionsHtml}</div>
+              </div>
+            `;
+          }
+        });
+
+        msgArea.innerHTML = html;
+
+        msgArea.querySelectorAll('.btn-msg-reply').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const m = room.messages.find(x => x.id === btn.dataset.msgId);
+            if (!m) return;
+            replyTarget = {
+              id: m.id,
+              senderName: m.senderName,
+              text: m.type === 'sticker' ? '[スタンプ]' : m.type === 'image' ? '[写真]' : (m.text || '')
+            };
+            document.getElementById('reply-banner-sender').textContent = replyTarget.senderName + ' へのリプライ';
+            document.getElementById('reply-banner-text').textContent = replyTarget.text;
+            document.getElementById('reply-banner').classList.remove('hidden');
+            document.getElementById('message-input').focus();
+          });
+        });
+
+        msgArea.querySelectorAll('.btn-msg-react').forEach(btn => {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            openReactionPicker(btn, btn.dataset.msgId);
+          });
+        });
+
+        if (window.lucide) lucide.createIcons();
+        msgArea.scrollTop = msgArea.scrollHeight;
+      }
+
+      function openReactionPicker(anchorBtn, msgId) {
+        const existing = document.getElementById('floating-react-picker');
+        if (existing) existing.remove();
+
+        const rect = anchorBtn.getBoundingClientRect();
+        const picker = document.createElement('div');
+        picker.id = 'floating-react-picker';
+        picker.className = 'fixed z-50 bg-white rounded-full shadow-xl border border-gray-200 px-2 py-1 flex items-center gap-1';
+        picker.style.top = Math.max(10, rect.top - 44) + 'px';
+        picker.style.left = Math.min(window.innerWidth - 190, Math.max(10, rect.left - 70)) + 'px';
+
+        REACTION_EMOJIS.forEach(em => {
+          const b = document.createElement('button');
+          b.textContent = em;
+          b.className = 'w-8 h-8 rounded-full hover:bg-gray-100 text-lg flex items-center justify-center transition hover:scale-110';
+          b.addEventListener('click', () => {
+            const room = getActiveRoom();
+            const m = room && room.messages.find(x => x.id === msgId);
+            if (m) {
+              m.reactions = m.reactions || [];
+              if (m.reactions.includes(em)) {
+                m.reactions = m.reactions.filter(x => x !== em);
+              } else {
+                m.reactions.push(em);
+              }
+              saveRooms(rooms);
+              broadcast('ROOMS_UPDATED');
+              renderChatRoom();
+            }
+            picker.remove();
+          });
+          picker.appendChild(b);
+        });
+
+        document.body.appendChild(picker);
+        const closeOnce = () => {
+          picker.remove();
+          document.removeEventListener('click', closeOnce);
+        };
+        setTimeout(() => document.addEventListener('click', closeOnce), 10);
+      }
+
+      function selectRoom(roomId) {
+        activeRoomId = roomId;
+        mobileShowingChat = true;
+        replyTarget = null;
+        document.getElementById('reply-banner').classList.add('hidden');
+        document.getElementById('chat-menu-dropdown').classList.add('hidden');
+        markActiveRoomAsRead();
+        writeMyPresence();
+        broadcast('PRESENCE_UPDATED');
+        renderAll();
+      }
+
+      function sendMessage(payload) {
+        const room = getActiveRoom();
+        if (!room) return;
+
+        // Also include any other currently viewing tabs as having read it immediately
+        const presence = Object.values(readPresenceMap());
+        const otherViewingIds = presence
+          .filter(u => u.id !== tabUser.id && u.activeRoomId === room.id)
+          .map(u => u.id);
+
+        const msg = {
+          id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          senderId: tabUser.id,
+          senderName: tabUser.name,
+          senderColor: tabUser.color,
+          type: payload.type || 'text',
+          text: payload.text || '',
+          stickerId: payload.stickerId || null,
+          imageUrl: payload.imageUrl || null,
+          time: nowTimeStr(),
+          date: '今日',
+          readBy: otherViewingIds,
+          reactions: [],
+          replyTo: replyTarget ? { ...replyTarget } : null
+        };
+
+        room.messages.push(msg);
+        replyTarget = null;
+        document.getElementById('reply-banner').classList.add('hidden');
+        writeMyPresence(null);
+        saveRooms(rooms);
+        broadcast('ROOMS_UPDATED');
+        renderAll();
+      }
+
+      function renderStickers() {
+        const grid = document.getElementById('sticker-grid');
+        grid.innerHTML = STICKERS.map(st => `
+          <button data-sticker-id="${st.id}" class="sticker-pick-btn flex flex-col items-center justify-center p-2 rounded-xl border hover:scale-105 transition" style="background-color:${st.bg}; border-color:${st.border}">
+            <span class="text-2xl">${st.emoji}</span>
+            <span class="text-[10px] font-bold text-gray-700 mt-0.5 truncate w-full text-center">${escapeHtml(st.label)}</span>
+          </button>
+        `).join('');
+        grid.querySelectorAll('.sticker-pick-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            sendMessage({ type: 'sticker', stickerId: btn.dataset.stickerId });
+            document.getElementById('sticker-tray').classList.add('hidden');
+          });
+        });
+      }
+
+      function renderAll() {
+        applyTheme();
+        updateBadges();
+        renderUserBannerAndNav();
+        renderSidebarContent();
+        renderChatRoom();
+        updateMobileLayout();
+      }
+
+      // User Profile Modal
+      const userModal = document.getElementById('modal-user-profile');
+      let selectedColor = tabUser.color;
+      function openUserModal() {
+        document.getElementById('modal-user-name-input').value = tabUser.name;
+        document.getElementById('modal-user-handle-input').value = tabUser.handle || '@user';
+        selectedColor = tabUser.color;
+        renderColorPicker();
+        userModal.classList.remove('hidden');
+        document.getElementById('modal-user-name-input').focus();
+      }
+
+      document.getElementById('btn-copy-my-handle').addEventListener('click', () => copyTextSafe(tabUser.handle || '@user'));
+      document.getElementById('btn-copy-handle-2').addEventListener('click', () => copyTextSafe(tabUser.handle || '@user'));
+
+      function addFriendRecord(targetUser) {
+        const list = loadMyFriends();
+        if (list.some(f => f.id === targetUser.id)) {
+          showToast(`${targetUser.name} さんはすでにフレンドです`);
+          return;
+        }
+        list.push({
+          id: targetUser.id,
+          handle: targetUser.handle || '@user',
+          name: targetUser.name,
+          color: targetUser.color || '#06C755'
+        });
+        saveMyFriends(list);
+        renderSidebarContent();
+        renderOnlineDiscoverList();
+        showToast(`${targetUser.name} さんをフレンドに追加しました！`);
+      }
+
+      function openOrCreateDM(friend) {
+        const pair = [tabUser.id, friend.id].sort();
+        const dmId = 'dm_' + pair.join('__');
+        let existing = rooms.find(r => r.id === dmId);
+        if (!existing) {
+          existing = {
+            id: dmId,
+            name: `${tabUser.name} ＆ ${friend.name}`,
+            initial: friend.name.slice(0, 1),
+            color: friend.color || '#06C755',
+            bio: `${tabUser.name} と ${friend.name} の1対1トーク`,
+            pinned: false,
+            muted: false,
+            messages: []
+          };
+          rooms.unshift(existing);
+          saveRooms(rooms);
+          broadcast('ROOMS_UPDATED');
+        }
+        activeTab = 'chats';
+        selectRoom(existing.id);
+      }
+
+      const addFriendModal = document.getElementById('modal-add-friend');
+      function renderOnlineDiscoverList() {
+        const wrap = document.getElementById('online-discover-list');
+        if (!wrap) return;
+        const onlineOthers = Object.values(readPresenceMap()).filter(u => u.id !== tabUser.id);
+        const friends = loadMyFriends();
+        if (!onlineOthers.length) {
+          wrap.innerHTML = `<p class="text-xs text-gray-400 py-2">現在、他のタブで接続中のユーザーはいません。</p>`;
+          return;
+        }
+        wrap.innerHTML = onlineOthers.map(u => {
+          const added = friends.some(f => f.id === u.id);
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-gray-50">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style="background-color:${u.color}">${escapeHtml(u.name.slice(0, 1))}</div>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-gray-900 truncate">${escapeHtml(u.name)}</p>
+                  <p class="text-[10px] font-mono text-gray-500 truncate">${escapeHtml(u.handle || '')}</p>
+                </div>
+              </div>
+              ${added
+                ? `<span class="text-[11px] text-[#05B34C] font-semibold">追加済み</span>`
+                : `<button data-uid="${u.id}" class="btn-modal-add-online px-3 py-1 rounded-lg bg-[#06C755] text-white text-xs font-semibold">追加</button>`}
+            </div>
+          `;
+        }).join('');
+        wrap.querySelectorAll('.btn-modal-add-online').forEach(b => {
+          b.addEventListener('click', () => {
+            const target = onlineOthers.find(u => u.id === b.dataset.uid);
+            if (target) addFriendRecord(target);
+          });
+        });
+      }
+
+      function openAddFriendModal() {
+        document.getElementById('add-friend-my-handle').textContent = tabUser.handle || '@user';
+        document.getElementById('friend-search-input').value = '';
+        document.getElementById('friend-search-feedback').textContent = '';
+        renderOnlineDiscoverList();
+        addFriendModal.classList.remove('hidden');
+        document.getElementById('friend-search-input').focus();
+      }
+
+      document.getElementById('btn-add-friend').addEventListener('click', openAddFriendModal);
+      document.getElementById('btn-close-add-friend').addEventListener('click', () => addFriendModal.classList.add('hidden'));
+      document.getElementById('btn-search-add-friend').addEventListener('click', () => {
+        const q = document.getElementById('friend-search-input').value.trim();
+        const fb = document.getElementById('friend-search-feedback');
+        if (!q) { fb.textContent = 'フレンドIDまたは名前を入力してください'; return; }
+        const dir = readUserDirectory();
+        const presence = readPresenceMap();
+        const allCandidates = [...Object.values(presence), ...Object.values(dir)];
+        const match = allCandidates.find(u =>
+          u.id !== tabUser.id &&
+          ((u.handle && u.handle.toLowerCase() === q.toLowerCase()) ||
+           (u.name && u.name.toLowerCase() === q.toLowerCase()))
+        );
+        if (match) {
+          addFriendRecord(match);
+          fb.textContent = `${match.name} さんを追加しました！`;
+          document.getElementById('friend-search-input').value = '';
+        } else {
+          // Allow adding a custom friend entry even if offline/demo
+          const customFriend = {
+            id: 'custom_' + q.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase() + '_' + Date.now().toString(36),
+            handle: q.startsWith('@') ? q : '@' + q,
+            name: q.replace(/^@/, ''),
+            color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)]
+          };
+          addFriendRecord(customFriend);
+          fb.textContent = `${customFriend.name} をフレンドリストに追加しました！`;
+          document.getElementById('friend-search-input').value = '';
+        }
+      });
+      function renderColorPicker() {
+        const wrap = document.getElementById('user-color-picker');
+        wrap.innerHTML = USER_COLORS.map(c => `
+          <button type="button" data-color="${c}" class="w-7 h-7 rounded-full border-2 transition ${selectedColor === c ? 'border-gray-900 scale-110' : 'border-transparent'}" style="background-color:${c}"></button>
+        `).join('');
+        wrap.querySelectorAll('button').forEach(b => {
+          b.addEventListener('click', () => {
+            selectedColor = b.dataset.color;
+            renderColorPicker();
+          });
+        });
+      }
+      document.getElementById('btn-change-user').addEventListener('click', openUserModal);
+      document.getElementById('my-avatar-rail').addEventListener('click', openUserModal);
+      document.getElementById('btn-close-user-modal').addEventListener('click', () => userModal.classList.add('hidden'));
+      document.getElementById('btn-save-user-profile').addEventListener('click', () => {
+        const name = document.getElementById('modal-user-name-input').value.trim();
+        if (!name) { showToast('ニックネームを入力してください'); return; }
+        tabUser.name = name;
+        tabUser.color = selectedColor;
+        saveTabUser(tabUser);
+        writeMyPresence();
+        broadcast('PRESENCE_UPDATED');
+        userModal.classList.add('hidden');
+        renderAll();
+        showToast(`「${name}」に変更しました`);
+      });
+
+      // Open New Tab helper
+      document.getElementById('btn-open-new-tab').addEventListener('click', () => {
+        try {
+          const w = window.open(window.location.href, '_blank');
+          if (!w) showToast('ブラウザの新しいタブでこのファイルを開いてください');
+        } catch (e) {
+          showToast('新しいタブで同じページを開いてください');
+        }
+      });
+
+      // Nav tabs
+      ['friends', 'chats', 'settings'].forEach(t => {
+        document.getElementById('nav-' + t).addEventListener('click', () => {
+          activeTab = t;
+          renderUserBannerAndNav();
+          renderSidebarContent();
+        });
+        document.getElementById('mob-nav-' + t).addEventListener('click', () => {
+          activeTab = t;
+          mobileShowingChat = false;
+          renderAll();
+        });
+      });
+
+      document.getElementById('btn-back-mobile').addEventListener('click', () => {
+        mobileShowingChat = false;
+        updateMobileLayout();
+      });
+
+      // Sidebar Search
+      const searchInput = document.getElementById('sidebar-search');
+      const clearSearchBtn = document.getElementById('btn-clear-search');
+      searchInput.addEventListener('input', e => {
+        searchQuery = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !searchQuery);
+        renderSidebarContent();
+      });
+      clearSearchBtn.addEventListener('click', () => {
+        searchQuery = '';
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        renderSidebarContent();
+      });
+
+      // Message Input & Typing Broadcast
+      const msgInput = document.getElementById('message-input');
+      const sendBtn = document.getElementById('btn-send-msg');
+
+      function syncSendButton() {
+        const hasText = msgInput.value.trim().length > 0;
+        sendBtn.disabled = !hasText;
+        sendBtn.classList.toggle('bg-[#06C755]', hasText);
+        sendBtn.classList.toggle('text-white', hasText);
+        sendBtn.classList.toggle('cursor-pointer', hasText);
+        sendBtn.classList.toggle('bg-gray-200', !hasText);
+        sendBtn.classList.toggle('text-gray-400', !hasText);
+        sendBtn.classList.toggle('cursor-not-allowed', !hasText);
+        msgInput.style.height = 'auto';
+        msgInput.style.height = Math.min(msgInput.scrollHeight, 112) + 'px';
+      }
+
+      function handleSendText() {
+        const text = msgInput.value.trim();
+        if (!text) return;
+        msgInput.value = '';
+        syncSendButton();
+        sendMessage({ type: 'text', text });
+      }
+
+      msgInput.addEventListener('input', () => {
+        syncSendButton();
+        writeMyPresence(activeRoomId);
+        broadcast('TYPING');
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => {
+          writeMyPresence(null);
+          broadcast('TYPING');
+        }, 1800);
+      });
+
+      msgInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && localSettings.enterToSend) {
+          e.preventDefault();
+          handleSendText();
+        }
+      });
+      sendBtn.addEventListener('click', handleSendText);
+
+      document.getElementById('btn-cancel-reply').addEventListener('click', () => {
+        replyTarget = null;
+        document.getElementById('reply-banner').classList.add('hidden');
+      });
+
+      // Trays
+      document.getElementById('btn-toggle-sticker').addEventListener('click', () => {
+        document.getElementById('attach-tray').classList.add('hidden');
+        document.getElementById('sticker-tray').classList.toggle('hidden');
+      });
+      document.getElementById('btn-close-sticker').addEventListener('click', () => {
+        document.getElementById('sticker-tray').classList.add('hidden');
+      });
+      document.getElementById('btn-toggle-attach').addEventListener('click', () => {
+        document.getElementById('sticker-tray').classList.add('hidden');
+        document.getElementById('attach-tray').classList.toggle('hidden');
+      });
+      document.getElementById('btn-close-attach').addEventListener('click', () => {
+        document.getElementById('attach-tray').classList.add('hidden');
+      });
+
+      document.getElementById('input-image-file').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          sendMessage({ type: 'image', imageUrl: ev.target.result, text: file.name });
+          document.getElementById('attach-tray').classList.add('hidden');
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-send-sample-photo').addEventListener('click', () => {
+        const svg = encodeURIComponent(`
+          <svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" viewBox="0 0 400 260">
+            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FDE68A"/><stop offset="100%" stop-color="#FCA5A5"/></linearGradient></defs>
+            <rect width="400" height="260" fill="url(#g)"/>
+            <circle cx="200" cy="130" r="76" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="4"/>
+            <text x="200" y="146" font-size="64" text-anchor="middle">🍝</text>
+            <text x="200" y="236" font-size="18" font-family="sans-serif" font-weight="bold" fill="#78350F" text-anchor="middle">今日のランチ！</text>
+          </svg>
+        `);
+        sendMessage({ type: 'image', imageUrl: 'data:image/svg+xml;charset=utf-8,' + svg, text: 'カフェでランチ中🍝' });
+        document.getElementById('attach-tray').classList.add('hidden');
+      });
+
+      document.getElementById('btn-send-location').addEventListener('click', () => {
+        sendMessage({ type: 'location', text: '名古屋駅 桜通口 付近' });
+        document.getElementById('attach-tray').classList.add('hidden');
+      });
+
+      // In-Chat Search
+      document.getElementById('btn-inchat-search').addEventListener('click', () => {
+        const bar = document.getElementById('inchat-search-bar');
+        bar.classList.toggle('hidden');
+        if (!bar.classList.contains('hidden')) {
+          document.getElementById('inchat-search-input').focus();
+        } else {
+          inChatSearchQuery = '';
+          document.getElementById('inchat-search-input').value = '';
+          renderChatRoom();
+        }
+      });
+      document.getElementById('btn-close-inchat-search').addEventListener('click', () => {
+        document.getElementById('inchat-search-bar').classList.add('hidden');
+        inChatSearchQuery = '';
+        document.getElementById('inchat-search-input').value = '';
+        renderChatRoom();
+      });
+      document.getElementById('inchat-search-input').addEventListener('input', e => {
+        inChatSearchQuery = e.target.value;
+        renderChatRoom();
+      });
+
+      // Chat Menu
+      const menuBtn = document.getElementById('btn-chat-menu');
+      const menuDrop = document.getElementById('chat-menu-dropdown');
+      menuBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        menuDrop.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => menuDrop.classList.add('hidden'));
+
+      document.getElementById('menu-pin-chat').addEventListener('click', () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        room.pinned = !room.pinned;
+        saveRooms(rooms);
+        broadcast('ROOMS_UPDATED');
+        renderAll();
+        showToast(room.pinned ? 'ピン留めしました' : 'ピン留めを解除しました');
+      });
+      document.getElementById('menu-mute-chat').addEventListener('click', () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        room.muted = !room.muted;
+        saveRooms(rooms);
+        renderAll();
+        showToast(room.muted ? '通知をオフにしました' : '通知をオンにしました');
+      });
+      document.getElementById('menu-clear-chat').addEventListener('click', () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        room.messages = [];
+        saveRooms(rooms);
+        broadcast('ROOMS_UPDATED');
+        renderAll();
+        showToast('トーク履歴を削除しました');
+      });
+
+      // New Room Modal
+      const newChatModal = document.getElementById('modal-new-chat');
+      document.getElementById('btn-new-chat').addEventListener('click', () => {
+        newChatModal.classList.remove('hidden');
+        document.getElementById('new-chat-name').focus();
+      });
+      ['btn-close-new-chat', 'btn-cancel-new-chat'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => newChatModal.classList.add('hidden'));
+      });
+      document.getElementById('btn-create-new-chat').addEventListener('click', () => {
+        const name = document.getElementById('new-chat-name').value.trim();
+        const bio = document.getElementById('new-chat-bio').value.trim();
+        if (!name) { showToast('ルーム名を入力してください'); return; }
+        const newRoom = {
+          id: 'room_' + Date.now(),
+          name,
+          initial: name.slice(0, 1),
+          color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)],
+          bio: bio || 'みんなで話せるトークルーム',
+          pinned: false,
+          muted: false,
+          messages: []
+        };
+        rooms.unshift(newRoom);
+        saveRooms(rooms);
+        broadcast('ROOMS_UPDATED');
+        activeTab = 'chats';
+        document.getElementById('new-chat-name').value = '';
+        document.getElementById('new-chat-bio').value = '';
+        newChatModal.classList.add('hidden');
+        selectRoom(newRoom.id);
+        showToast(`「${name}」を作成しました`);
+      });
+
+      // Voice Call Simulation
+      const callModal = document.getElementById('modal-call');
+      document.getElementById('btn-voice-call').addEventListener('click', () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        document.getElementById('call-partner-name').textContent = room.name;
+        const av = document.getElementById('call-partner-avatar');
+        av.textContent = room.initial;
+        av.style.backgroundColor = room.color;
+        document.getElementById('call-status-text').textContent = '発信中...';
+        document.getElementById('call-timer').classList.add('hidden');
+        callSeconds = 0;
+        micMuted = false;
+        callModal.classList.remove('hidden');
+        clearInterval(callInterval);
+        callModal._connectTimer = setTimeout(() => {
+          document.getElementById('call-status-text').textContent = '通話中';
+          const timerEl = document.getElementById('call-timer');
+          timerEl.classList.remove('hidden');
+          timerEl.textContent = '00:00';
+          callInterval = setInterval(() => {
+            callSeconds++;
+            timerEl.textContent = `${String(Math.floor(callSeconds / 60)).padStart(2, '0')}:${String(callSeconds % 60).padStart(2, '0')}`;
+          }, 1000);
+        }, 1600);
+      });
+      document.getElementById('btn-toggle-mic').addEventListener('click', () => {
+        micMuted = !micMuted;
+        showToast(micMuted ? 'マイクをミュートにしました' : 'ミュートを解除しました');
+      });
+      document.getElementById('btn-toggle-speaker').addEventListener('click', () => {
+        showToast('スピーカーを切り替えました');
+      });
+      document.getElementById('btn-end-call').addEventListener('click', () => {
+        clearTimeout(callModal._connectTimer);
+        clearInterval(callInterval);
+        callModal.classList.add('hidden');
+        showToast('通話を終了しました');
+      });
+
+      // Heartbeat presence
+      writeMyPresence();
+      broadcast('PRESENCE_UPDATED');
+      setInterval(() => {
+        writeMyPresence();
+        updateBadges();
+        renderChatHeaderAndTyping();
+      }, 4000);
+      window.addEventListener('beforeunload', () => {
+        removeMyPresence();
+        broadcast('PRESENCE_UPDATED');
+      });
+      window.addEventListener('resize', updateMobileLayout);
+
+      // Init
+      renderStickers();
+      markActiveRoomAsRead();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
