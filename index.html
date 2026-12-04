@@ -163,9 +163,9 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button id="btn-change-user" class="text-[11px] font-semibold text-[#05B34C] hover:underline">名前変更</button>
           <span class="text-gray-300">|</span>
-          <button id="btn-open-new-tab" class="text-[11px] font-semibold text-blue-600 hover:underline flex items-center gap-0.5" title="新しいタブで開いて2人目のユーザーとして参加">
-            <span>別タブで開く</span>
-            <i data-lucide="external-link" class="w-3 h-3"></i>
+          <button id="btn-cloud-sync" class="text-[11px] font-semibold text-gray-600 hover:text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 transition" title="別端末と通信するためのクラウドDB設定">
+            <i data-lucide="cloud" class="w-3 h-3"></i>
+            <span id="cloud-status-label">ローカル</span>
           </button>
         </div>
       </div>
@@ -448,6 +448,50 @@
     </div>
   </div>
 
+  <!-- Cloud Sync Setup Modal -->
+  <div id="modal-cloud-sync" class="hidden fixed inset-0 bg-black/45 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 text-[#06C755]"></i>
+          <h3 class="font-bold text-gray-900">複数端末リアルタイム通信設定</h3>
+        </div>
+        <button id="btn-close-cloud-modal" class="p-1 rounded-full hover:bg-gray-100 text-gray-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div class="p-3 rounded-xl bg-blue-50/80 border border-blue-100 text-xs text-blue-900 space-y-1.5 leading-relaxed">
+          <p class="font-bold">GitHub Pages等で他のスマホ・PCと会話する手順：</p>
+          <p>1. Firebase Console でプロジェクトを作成（無料）</p>
+          <p>2.「Realtime Database」を <strong>テストモード</strong> で作成</p>
+          <p>3. 表示されたURL（<code class="bg-white px-1 rounded">https://...firebaseio.com</code>）を下に貼る</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Firebase Realtime Database URL</label>
+          <input id="cloud-db-url-input" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" class="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+          <p id="cloud-connect-feedback" class="text-xs text-gray-500 mt-1.5"></p>
+        </div>
+
+        <div id="cloud-invite-box" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2">
+          <p class="text-xs font-semibold text-emerald-900">友達に送る招待リンク（開くだけで同じ部屋に接続）</p>
+          <div class="flex gap-2">
+            <input id="cloud-invite-url" type="text" readonly class="flex-1 px-2.5 py-1.5 bg-white border border-emerald-200 rounded-lg text-[11px] font-mono text-gray-700" />
+            <button id="btn-copy-invite-url" type="button" class="px-3 py-1.5 rounded-lg bg-[#06C755] text-white text-xs font-semibold shrink-0">コピー</button>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-gray-50 flex items-center justify-between gap-2">
+        <button id="btn-disconnect-cloud" type="button" class="hidden px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition">接続解除</button>
+        <div class="flex gap-2 ml-auto">
+          <button id="btn-cancel-cloud" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-200/70 transition">閉じる</button>
+          <button id="btn-save-cloud" type="button" class="px-5 py-2 rounded-xl text-sm font-semibold bg-[#06C755] hover:bg-[#05B34C] text-white transition">接続する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- New Room Modal -->
   <div id="modal-new-chat" class="hidden fixed inset-0 bg-black/40 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
@@ -520,6 +564,7 @@
       const DIRECTORY_KEY = 'linetalk_user_directory_v2';
       const FRIENDS_KEY_PREFIX = 'linetalk_friends_of_';
       const CHANNEL_NAME = 'linetalk_realtime_channel_v2';
+      const CLOUD_DB_KEY = 'linetalk_cloud_db_url_v1';
 
       const USER_COLORS = ['#06C755', '#3B82F6', '#EC4899', '#F59E0B', '#8B5CF6', '#EF4444', '#14B8A6'];
 
@@ -665,8 +710,181 @@
         return def;
       }
 
-      function saveRooms(rooms) {
-        try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(rooms)); } catch (e) {}
+      function getCloudDbUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const fromParam = params.get('db');
+          if (fromParam && fromParam.startsWith('https://')) {
+            const clean = fromParam.replace(/\/+$/, '');
+            localStorage.setItem(CLOUD_DB_KEY, clean);
+            return clean;
+          }
+          return (localStorage.getItem(CLOUD_DB_KEY) || '').replace(/\/+$/, '');
+        } catch (e) { return ''; }
+      }
+
+      let cloudDbUrl = getCloudDbUrl();
+      let cloudEventSource = null;
+      let cloudConnected = false;
+
+      function saveRooms(roomsData) {
+        try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(roomsData)); } catch (e) {}
+        if (cloudDbUrl) {
+          pushRoomsToCloud(roomsData);
+        }
+      }
+
+      async function pushRoomsToCloud(roomsData) {
+        if (!cloudDbUrl) return;
+        try {
+          const payload = {};
+          roomsData.forEach(r => { payload[r.id] = r; });
+          await fetch(`${cloudDbUrl}/linetalk/rooms.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        } catch (e) {
+          console.warn('Cloud push error:', e);
+        }
+      }
+
+      async function pushPresenceToCloud(isTypingRoomId = null) {
+        if (!cloudDbUrl) return;
+        try {
+          await fetch(`${cloudDbUrl}/linetalk/presence/${encodeURIComponent(tabUser.id)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: tabUser.id,
+              handle: tabUser.handle || '@user',
+              name: tabUser.name,
+              color: tabUser.color,
+              activeRoomId,
+              typingRoomId: isTypingRoomId,
+              lastSeen: Date.now()
+            })
+          });
+          await fetch(`${cloudDbUrl}/linetalk/directory/${encodeURIComponent(tabUser.id)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: tabUser.id,
+              handle: tabUser.handle || '@user',
+              name: tabUser.name,
+              color: tabUser.color
+            })
+          });
+        } catch (e) {}
+      }
+
+      function applyCloudSnapshot(data) {
+        if (!data) return;
+        if (data.rooms) {
+          const arr = Array.isArray(data.rooms) ? data.rooms : Object.values(data.rooms);
+          if (arr.length) {
+            const prevRooms = rooms;
+            rooms = arr.map(r => ({
+              ...r,
+              messages: Array.isArray(r.messages) ? r.messages : (r.messages ? Object.values(r.messages) : [])
+            }));
+            rooms.forEach(r => {
+              const oldR = prevRooms.find(x => x.id === r.id);
+              const oldLen = oldR ? oldR.messages.length : 0;
+              if (r.messages.length > oldLen) {
+                const isViewing = (r.id === activeRoomId) && (window.innerWidth >= 768 || mobileShowingChat);
+                if (!isViewing) unreadByRoom[r.id] = (unreadByRoom[r.id] || 0) + (r.messages.length - oldLen);
+              }
+            });
+            try { localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(rooms)); } catch (e) {}
+          }
+        }
+        if (data.presence) {
+          try {
+            const now = Date.now();
+            const clean = {};
+            Object.values(data.presence).forEach(u => {
+              if (u && u.id && now - (u.lastSeen || 0) < 20000) clean[u.id] = u;
+            });
+            localStorage.setItem(PRESENCE_KEY, JSON.stringify(clean));
+          } catch (e) {}
+        }
+        if (data.directory) {
+          try { localStorage.setItem(DIRECTORY_KEY, JSON.stringify(data.directory)); } catch (e) {}
+        }
+        renderAll();
+      }
+
+      function startCloudStream() {
+        stopCloudStream();
+        if (!cloudDbUrl) {
+          cloudConnected = false;
+          updateCloudStatusUI();
+          return;
+        }
+        try {
+          // Initial fetch + SSE stream
+          fetch(`${cloudDbUrl}/linetalk.json`)
+            .then(r => r.json())
+            .then(data => {
+              if (!data || !data.rooms) {
+                pushRoomsToCloud(rooms);
+              } else {
+                applyCloudSnapshot(data);
+              }
+              cloudConnected = true;
+              updateCloudStatusUI();
+              pushPresenceToCloud();
+            })
+            .catch(() => {
+              cloudConnected = false;
+              updateCloudStatusUI();
+            });
+
+          cloudEventSource = new EventSource(`${cloudDbUrl}/linetalk.json`);
+          const handleStream = () => {
+            fetch(`${cloudDbUrl}/linetalk.json`)
+              .then(r => r.json())
+              .then(data => {
+                cloudConnected = true;
+                updateCloudStatusUI();
+                applyCloudSnapshot(data);
+              })
+              .catch(() => {});
+          };
+          cloudEventSource.addEventListener('put', handleStream);
+          cloudEventSource.addEventListener('patch', handleStream);
+          cloudEventSource.onerror = () => {
+            cloudConnected = false;
+            updateCloudStatusUI();
+          };
+        } catch (e) {
+          cloudConnected = false;
+          updateCloudStatusUI();
+        }
+      }
+
+      function stopCloudStream() {
+        if (cloudEventSource) {
+          try { cloudEventSource.close(); } catch (e) {}
+          cloudEventSource = null;
+        }
+      }
+
+      function updateCloudStatusUI() {
+        const label = document.getElementById('cloud-status-label');
+        const btn = document.getElementById('btn-cloud-sync');
+        if (!label || !btn) return;
+        if (cloudDbUrl && cloudConnected) {
+          label.textContent = 'クラウド接続中';
+          btn.className = 'text-[11px] font-semibold text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100/80 border border-emerald-300 transition';
+        } else if (cloudDbUrl) {
+          label.textContent = '接続試行中...';
+          btn.className = 'text-[11px] font-semibold text-amber-700 flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 transition';
+        } else {
+          label.textContent = 'ローカル';
+          btn.className = 'text-[11px] font-semibold text-gray-600 hover:text-[#05B34C] flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 transition';
+        }
       }
 
       function readPresenceMap() {
@@ -698,6 +916,7 @@
           };
           localStorage.setItem(PRESENCE_KEY, JSON.stringify(map));
         } catch (e) {}
+        if (cloudDbUrl) pushPresenceToCloud(isTypingRoomId);
       }
 
       function removeMyPresence() {
@@ -1579,14 +1798,55 @@
         showToast(`「${name}」に変更しました`);
       });
 
-      // Open New Tab helper
-      document.getElementById('btn-open-new-tab').addEventListener('click', () => {
-        try {
-          const w = window.open(window.location.href, '_blank');
-          if (!w) showToast('ブラウザの新しいタブでこのファイルを開いてください');
-        } catch (e) {
-          showToast('新しいタブで同じページを開いてください');
+      // Cloud Sync Modal
+      const cloudModal = document.getElementById('modal-cloud-sync');
+      function openCloudModal() {
+        document.getElementById('cloud-db-url-input').value = cloudDbUrl;
+        document.getElementById('cloud-connect-feedback').textContent = '';
+        const inviteBox = document.getElementById('cloud-invite-box');
+        const discBtn = document.getElementById('btn-disconnect-cloud');
+        if (cloudDbUrl) {
+          const base = window.location.origin + window.location.pathname;
+          document.getElementById('cloud-invite-url').value = `${base}?db=${encodeURIComponent(cloudDbUrl)}`;
+          inviteBox.classList.remove('hidden');
+          discBtn.classList.remove('hidden');
+        } else {
+          inviteBox.classList.add('hidden');
+          discBtn.classList.add('hidden');
         }
+        cloudModal.classList.remove('hidden');
+      }
+      document.getElementById('btn-cloud-sync').addEventListener('click', openCloudModal);
+      ['btn-close-cloud-modal', 'btn-cancel-cloud'].forEach(id => {
+        document.getElementById(id).addEventListener('click', () => cloudModal.classList.add('hidden'));
+      });
+      document.getElementById('btn-copy-invite-url').addEventListener('click', () => {
+        copyTextSafe(document.getElementById('cloud-invite-url').value);
+      });
+      document.getElementById('btn-disconnect-cloud').addEventListener('click', () => {
+        cloudDbUrl = '';
+        try { localStorage.removeItem(CLOUD_DB_KEY); } catch (e) {}
+        stopCloudStream();
+        updateCloudStatusUI();
+        cloudModal.classList.add('hidden');
+        showToast('ローカルモードに切り替えました');
+      });
+      document.getElementById('btn-save-cloud').addEventListener('click', () => {
+        const val = document.getElementById('cloud-db-url-input').value.trim().replace(/\/+$/, '');
+        const fb = document.getElementById('cloud-connect-feedback');
+        if (!val || !val.startsWith('https://')) {
+          fb.textContent = 'https:// で始まる有効なFirebase Realtime Database URLを入力してください';
+          return;
+        }
+        cloudDbUrl = val;
+        try { localStorage.setItem(CLOUD_DB_KEY, cloudDbUrl); } catch (e) {}
+        startCloudStream();
+        const base = window.location.origin + window.location.pathname;
+        document.getElementById('cloud-invite-url').value = `${base}?db=${encodeURIComponent(cloudDbUrl)}`;
+        document.getElementById('cloud-invite-box').classList.remove('hidden');
+        document.getElementById('btn-disconnect-cloud').classList.remove('hidden');
+        fb.textContent = '接続を開始しました！招待リンクを友達に送ると同じチャットに参加できます。';
+        showToast('クラウドDBに接続しました');
       });
 
       // Nav tabs
@@ -1869,6 +2129,8 @@
       // Init
       renderStickers();
       markActiveRoomAsRead();
+      updateCloudStatusUI();
+      if (cloudDbUrl) startCloudStream();
       renderAll();
     })();
   </script>
