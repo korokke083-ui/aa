@@ -305,6 +305,18 @@
           </button>
         </div>
 
+        <!-- Quick P2P Connect Bar (shown when 0 peers connected) -->
+        <div id="p2p-connect-bar" class="hidden px-3 sm:px-4 py-2 bg-amber-50/95 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-1.5 text-xs text-amber-900">
+            <i data-lucide="wifi-off" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+            <span>他の端末と未接続です（相手のIDを入力して接続）</span>
+          </div>
+          <div class="flex items-center gap-1.5 w-full sm:w-auto">
+            <input id="quick-peer-id-input" type="text" placeholder="相手のID (例: lt-4821-abc)" class="flex-1 sm:w-44 px-2.5 py-1 bg-white border border-amber-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#06C755]/40" />
+            <button id="btn-quick-peer-connect" type="button" class="px-3 py-1 rounded-lg bg-[#06C755] hover:bg-[#05B34C] text-white text-xs font-semibold shrink-0 transition">接続</button>
+          </div>
+        </div>
+
         <!-- Messages Scroll Area -->
         <div id="messages-area" class="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-3"></div>
 
@@ -812,9 +824,14 @@
 
       function updateCloudStatusUI() {
         const label = document.getElementById('p2p-status-label');
-        if (!label) return;
+        const bar = document.getElementById('p2p-connect-bar');
         const connCount = Object.keys(p2pConns).filter(k => p2pConns[k] && p2pConns[k].open).length;
-        label.textContent = connCount > 0 ? `接続中(${connCount})・QR` : 'QR・招待';
+        if (label) {
+          label.textContent = connCount > 0 ? `接続中(${connCount})・QR` : 'QR・招待';
+        }
+        if (bar) {
+          bar.classList.toggle('hidden', !tabUser.id || connCount > 0);
+        }
       }
 
       function sendP2P(packet, targetPeerId = null) {
@@ -837,13 +854,33 @@
             type: 'HELLO',
             user: { id: tabUser.id, handle: tabUser.handle, name: tabUser.name, color: tabUser.color }
           }, conn.peer);
+          // Sync shared lobby & DM messages so nothing sent right before connecting is lost
+          const pairDmId = 'dm_' + [tabUser.id, conn.peer].sort().join('__');
+          rooms.forEach(r => {
+            if ((r.id === 'room_lobby' || r.id === pairDmId) && r.messages && r.messages.length) {
+              sendP2P({
+                type: 'SYNC_ROOM',
+                room: { id: r.id, name: r.name, initial: r.initial, color: r.color, bio: r.bio, pinned: r.pinned, muted: r.muted },
+                messages: r.messages.slice(-30)
+              }, conn.peer);
+            }
+          });
           renderSidebarContent();
+          renderChatHeaderAndTyping();
         };
         if (conn.open) onOpen();
         else conn.on('open', onOpen);
         conn.on('data', (data) => handleP2PData(conn.peer, data));
-        conn.on('close', () => { delete p2pConns[conn.peer]; updateCloudStatusUI(); renderSidebarContent(); });
-        conn.on('error', () => { delete p2pConns[conn.peer]; updateCloudStatusUI(); });
+        conn.on('close', () => {
+          delete p2pConns[conn.peer];
+          updateCloudStatusUI();
+          renderSidebarContent();
+          renderChatHeaderAndTyping();
+        });
+        conn.on('error', () => {
+          delete p2pConns[conn.peer];
+          updateCloudStatusUI();
+        });
       }
 
       function handleP2PData(fromPeerId, data) {
@@ -866,6 +903,23 @@
             showToast(`${u.name} さんと接続しました！`);
           }
           renderAll();
+        } else if (data.type === 'SYNC_ROOM' && data.room && Array.isArray(data.messages)) {
+          let room = rooms.find(r => r.id === data.room.id);
+          if (!room) {
+            room = { ...data.room, messages: [] };
+            rooms.unshift(room);
+          }
+          let added = 0;
+          data.messages.forEach(m => {
+            if (m && m.id && !isUserBlocked(m.senderId) && !room.messages.some(x => x.id === m.id)) {
+              room.messages.push(m);
+              added++;
+            }
+          });
+          if (added > 0) {
+            saveRooms(rooms);
+            renderAll();
+          }
         } else if (data.type === 'CHAT_MSG' && data.room && data.msg) {
           let room = rooms.find(r => r.id === data.room.id);
           if (!room) {
@@ -916,10 +970,10 @@
         }
       }
 
-      function connectToPeer(targetId, openDmAfter = false) {
+      function connectToPeer(targetId, openDmAfter = false, silent = false) {
         if (!targetId || targetId === tabUser.id) return;
         if (!peer || !p2pReady) {
-          showToast('P2P接続を準備中です。少し待ってから再度お試しください');
+          if (!silent) showToast('P2P接続を準備中です。数秒後にもう一度お試しください');
           return;
         }
         if (p2pConns[targetId] && p2pConns[targetId].open) {
@@ -937,27 +991,50 @@
               setTimeout(() => {
                 const f = loadMyFriends().find(x => x.id === targetId) || { id: targetId, handle: targetId, name: targetId, color: '#06C755' };
                 openOrCreateDM(f);
-              }, 300);
+              }, 250);
             });
           }
-        } catch (e) { showToast('相手への接続に失敗しました'); }
+        } catch (e) {
+          if (!silent) showToast('相手への接続に失敗しました');
+        }
       }
 
       function initP2P() {
-        if (typeof Peer === 'undefined') return;
+        if (typeof Peer === 'undefined' || !tabUser.id) return;
         try {
-          peer = new Peer(tabUser.id, { debug: 0 });
+          peer = new Peer(tabUser.id, {
+            debug: 0,
+            config: {
+              iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+              ]
+            }
+          });
           peer.on('open', () => {
             p2pReady = true;
             updateCloudStatusUI();
+            // Auto-connect to ?connect= target if present
             try {
               const params = new URLSearchParams(window.location.search);
               const target = params.get('connect');
-              if (target && target !== tabUser.id) connectToPeer(target, true);
+              if (target && target !== tabUser.id) connectToPeer(target, true, false);
             } catch (e) {}
+            // Auto-reconnect to all saved friends
+            loadMyFriends().forEach(f => {
+              if (f && f.id && f.id !== tabUser.id) connectToPeer(f.id, false, true);
+            });
           });
           peer.on('connection', (conn) => registerP2PConnection(conn));
-          peer.on('error', (err) => console.warn('P2P notice:', err && err.type));
+          peer.on('error', (err) => {
+            const t = err && err.type;
+            if (t === 'peer-unavailable') {
+              showToast('相手の端末がまだオンラインではありません（先にログインしてもらってください）');
+            } else if (t === 'unavailable-id') {
+              showToast('同じIDが別の場所で接続中です。少し待って再読み込みしてください');
+            }
+          });
         } catch (e) { console.warn('P2P init skipped:', e); }
       }
 
@@ -977,11 +1054,12 @@
       }
 
       function writeMyPresence(isTypingRoomId = null) {
+        if (!tabUser || !tabUser.id) return;
         try {
           const map = readPresenceMap();
           map[tabUser.id] = {
             id: tabUser.id,
-            handle: tabUser.handle || '@user',
+            handle: tabUser.handle || tabUser.id,
             name: tabUser.name,
             color: tabUser.color,
             activeRoomId: activeRoomId,
@@ -993,6 +1071,7 @@
       }
 
       function removeMyPresence() {
+        if (!tabUser || !tabUser.id) return;
         try {
           const map = readPresenceMap();
           delete map[tabUser.id];
@@ -1018,7 +1097,6 @@
       let callSeconds = 0;
       let micMuted = false;
 
-      // BroadcastChannel for instant cross-tab sync
       let bc = null;
       try {
         bc = new BroadcastChannel(CHANNEL_NAME);
@@ -1026,7 +1104,7 @@
       } catch (e) {}
 
       window.addEventListener('storage', (e) => {
-        if (e.key === SHARED_STORAGE_KEY || e.key === PRESENCE_KEY) {
+        if (e.key === SHARED_STORAGE_KEY || e.key === PRESENCE_KEY || e.key === DIRECTORY_KEY || e.key === GLOBAL_BLOCKED_KEY) {
           syncFromStorage();
         }
       });
@@ -1457,7 +1535,8 @@
         const onlineCount = presence.length;
         const typingUsers = presence.filter(u => u.id !== tabUser.id && u.typingRoomId === room.id);
 
-        document.getElementById('chat-header-badge').textContent = `オンライン ${onlineCount}人`;
+        const p2pCount = Object.keys(p2pConns).filter(k => p2pConns[k] && p2pConns[k].open).length;
+        document.getElementById('chat-header-badge').textContent = p2pCount > 0 ? `P2P接続 ${p2pCount}台` : `オンライン ${onlineCount}人`;
         document.getElementById('chat-header-status').textContent = typingUsers.length
           ? `${typingUsers.map(u => u.name).join('・')} が入力中...`
           : (room.bio || 'リアルタイム同期中');
@@ -1800,6 +1879,7 @@
       }
 
       function openOrCreateDM(friend) {
+        if (friend && friend.id) connectToPeer(friend.id, false, true);
         const pair = [tabUser.id, friend.id].sort();
         const dmId = 'dm_' + pair.join('__');
         let existing = rooms.find(r => r.id === dmId);
@@ -2052,6 +2132,24 @@
 
       // Instant QR & Invite Modal Button
       document.getElementById('btn-invite-link').addEventListener('click', openAddFriendModal);
+
+      // Quick P2P Connect Bar
+      document.getElementById('btn-quick-peer-connect').addEventListener('click', () => {
+        const raw = document.getElementById('quick-peer-id-input').value.trim();
+        if (!raw) { showToast('相手のIDを入力してください'); return; }
+        const peerId = raw.includes(':') ? raw.slice(0, raw.lastIndexOf(':')).trim() : raw;
+        connectToPeer(peerId, false, false);
+        const friends = loadMyFriends();
+        if (!friends.some(f => f.id === peerId)) {
+          friends.push({ id: peerId, handle: peerId, name: peerId, color: USER_COLORS[Math.floor(Math.random() * USER_COLORS.length)] });
+          saveMyFriends(friends);
+        }
+        document.getElementById('quick-peer-id-input').value = '';
+        showToast(`${peerId} に接続しています...`);
+      });
+      document.getElementById('quick-peer-id-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('btn-quick-peer-connect').click();
+      });
 
       // Nav tabs
       ['friends', 'chats', 'settings'].forEach(t => {
