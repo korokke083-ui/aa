@@ -564,6 +564,30 @@
     </div>
   </div>
 
+  <!-- PII Privacy Warning Modal -->
+  <div id="modal-pii-warn" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+      <div class="bg-amber-500 px-5 py-4 text-white flex items-center gap-2.5">
+        <i data-lucide="shield-alert" class="w-5 h-5 shrink-0"></i>
+        <h3 class="font-bold text-sm">個人情報の送信確認</h3>
+      </div>
+      <div class="p-5 space-y-3">
+        <p class="text-xs text-gray-600 leading-relaxed">
+          メッセージ内に個人情報らしき内容が含まれています：
+        </p>
+        <div id="pii-detected-badges" class="flex flex-wrap gap-1.5"></div>
+        <div class="p-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs text-gray-700 break-words" id="pii-preview-text"></div>
+      </div>
+      <div class="px-5 py-3.5 bg-gray-50 flex flex-col gap-2">
+        <button id="btn-pii-send-masked" type="button" class="w-full py-2 rounded-xl bg-[#06C755] hover:bg-[#05B34C] text-white text-xs font-bold transition">伏せ字（***）にして送信</button>
+        <div class="flex gap-2">
+          <button id="btn-pii-cancel" type="button" class="flex-1 py-2 rounded-xl border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-100 transition">送信をやめる</button>
+          <button id="btn-pii-send-raw" type="button" class="flex-1 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition">そのまま送信</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-box" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900/90 text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg z-50 toast-anim pointer-events-none"></div>
 
@@ -684,6 +708,7 @@
           const dir = readUserDirectory();
           dir[u.id] = u;
           localStorage.setItem(DIRECTORY_KEY, JSON.stringify(dir));
+          try { window.history.replaceState({}, '', window.location.pathname); } catch (e) {}
           return u;
         } catch (e) { return null; }
       }
@@ -884,10 +909,19 @@
       }
 
       function handleP2PData(fromPeerId, data) {
-        if (!data || !data.type) return;
+        if (!data || typeof data !== 'object' || !data.type) return;
         if (isUserBlocked(fromPeerId) || (data.msg && isUserBlocked(data.msg.senderId))) return;
-        if (data.type === 'HELLO' && data.user) {
-          const u = data.user;
+        if (!checkPeerRateLimit(fromPeerId)) {
+          console.warn('Rate limit exceeded for peer:', fromPeerId);
+          return;
+        }
+        if (data.type === 'HELLO' && data.user && typeof data.user === 'object') {
+          const u = {
+            id: fromPeerId,
+            handle: fromPeerId,
+            name: sanitizeText(data.user.name || fromPeerId, 30),
+            color: sanitizeColor(data.user.color)
+          };
           try {
             const dir = readUserDirectory();
             dir[u.id] = u;
@@ -921,13 +955,47 @@
             renderAll();
           }
         } else if (data.type === 'CHAT_MSG' && data.room && data.msg) {
-          let room = rooms.find(r => r.id === data.room.id);
+          // Anti-spoofing: senderId must match authenticated PeerJS connection ID
+          if (data.msg.senderId !== fromPeerId) return;
+          const cleanRoomId = sanitizeText(data.room.id, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+          if (!cleanRoomId) return;
+          let room = rooms.find(r => r.id === cleanRoomId);
           if (!room) {
-            room = { ...data.room, messages: [] };
+            room = {
+              id: cleanRoomId,
+              name: sanitizeText(data.room.name || 'トーク', 40),
+              initial: sanitizeText(data.room.initial || 'ト', 2),
+              color: sanitizeColor(data.room.color),
+              bio: sanitizeText(data.room.bio || '', 80),
+              pinned: false,
+              muted: false,
+              messages: []
+            };
             rooms.unshift(room);
           }
-          if (!room.messages.some(m => m.id === data.msg.id)) {
-            room.messages.push(data.msg);
+          const cleanMsg = {
+            id: sanitizeText(data.msg.id, 64),
+            senderId: fromPeerId,
+            senderName: sanitizeText(data.msg.senderName || fromPeerId, 30),
+            senderColor: sanitizeColor(data.msg.senderColor),
+            type: ['text', 'sticker', 'image', 'location'].includes(data.msg.type) ? data.msg.type : 'text',
+            text: sanitizeText(data.msg.text || '', 2000),
+            stickerId: data.msg.stickerId ? sanitizeText(data.msg.stickerId, 20) : null,
+            imageUrl: data.msg.type === 'image' ? sanitizeImageUrl(data.msg.imageUrl) : null,
+            createdAt: typeof data.msg.createdAt === 'number' ? data.msg.createdAt : Date.now(),
+            time: sanitizeText(data.msg.time || nowTimeStr(), 10),
+            date: sanitizeText(data.msg.date || '今日', 16),
+            readBy: Array.isArray(data.msg.readBy) ? data.msg.readBy.slice(0, 20) : [],
+            reactions: Array.isArray(data.msg.reactions) ? data.msg.reactions.filter(r => REACTION_EMOJIS.includes(r)) : [],
+            replyTo: data.msg.replyTo && typeof data.msg.replyTo === 'object' ? {
+              id: sanitizeText(data.msg.replyTo.id, 64),
+              senderName: sanitizeText(data.msg.replyTo.senderName, 30),
+              text: sanitizeText(data.msg.replyTo.text, 120)
+            } : null
+          };
+          if (cleanMsg.type === 'image' && !cleanMsg.imageUrl) return;
+          if (!room.messages.some(m => m.id === cleanMsg.id)) {
+            room.messages.push(cleanMsg);
             const isViewing = (room.id === activeRoomId) && (window.innerWidth >= 768 || mobileShowingChat);
             if (!isViewing) {
               unreadByRoom[room.id] = (unreadByRoom[room.id] || 0) + 1;
@@ -955,7 +1023,11 @@
         } else if (data.type === 'REACTION' && data.roomId && data.msgId) {
           const room = rooms.find(r => r.id === data.roomId);
           const m = room && room.messages.find(x => x.id === data.msgId);
-          if (m) { m.reactions = data.reactions || []; saveRooms(rooms); renderChatRoom(); }
+          if (m) {
+            m.reactions = Array.isArray(data.reactions) ? data.reactions.filter(r => REACTION_EMOJIS.includes(r)).slice(0, 10) : [];
+            saveRooms(rooms);
+            renderChatRoom();
+          }
         } else if (data.type === 'TYPING_P2P' && data.roomId) {
           try {
             const pres = readPresenceMap();
@@ -1019,7 +1091,10 @@
             try {
               const params = new URLSearchParams(window.location.search);
               const target = params.get('connect');
-              if (target && target !== tabUser.id) connectToPeer(target, true, false);
+              if (target && target !== tabUser.id) {
+                connectToPeer(target, true, false);
+                try { window.history.replaceState({}, '', window.location.pathname); } catch (e) {}
+              }
             } catch (e) {}
             // Auto-reconnect to all saved friends
             loadMyFriends().forEach(f => {
@@ -1087,7 +1162,10 @@
       let unreadByRoom = {};
       let localSettings = {
         theme: 'classic',
-        enterToSend: true
+        enterToSend: true,
+        piiGuard: true,
+        stripExif: true,
+        autoDeleteMinutes: 0
       };
       let replyTarget = null;
       let searchQuery = '';
@@ -1180,6 +1258,36 @@
         const d = new Date();
         return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
       }
+
+      function sanitizeColor(c) {
+        return (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.trim())) ? c.trim() : '#06C755';
+      }
+
+      function sanitizeImageUrl(url) {
+        if (typeof url !== 'string') return '';
+        if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(url) && url.length < 2200000) return url;
+        if (url.startsWith('data:image/svg+xml;charset=utf-8,') && !/<script|onload|onerror/i.test(decodeURIComponent(url))) return url;
+        return '';
+      }
+
+      function sanitizeText(str, maxLen = 2000) {
+        return String(str || '').slice(0, maxLen);
+      }
+
+      // Per-peer rate limiter (anti-flood / DoS)
+      const peerRateMap = {};
+      function checkPeerRateLimit(peerId) {
+        const now = Date.now();
+        const list = (peerRateMap[peerId] || []).filter(t => now - t < 5000);
+        if (list.length >= 10) return false;
+        list.push(now);
+        peerRateMap[peerId] = list;
+        return true;
+      }
+
+      // Login brute-force protection
+      let loginFailCount = 0;
+      let loginLockedUntil = 0;
 
       function escapeHtml(str) {
         return String(str)
@@ -1475,6 +1583,36 @@
                 </label>
               </div>
 
+              <div class="space-y-3 pt-2 border-t border-gray-100">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">個人情報・プライバシー対策</h3>
+                <label class="flex items-center justify-between cursor-pointer gap-2">
+                  <div>
+                    <p class="text-sm text-gray-700">個人情報送信ガード</p>
+                    <p class="text-[11px] text-gray-400">電話番号・メール・郵便番号等を送信前に警告</p>
+                  </div>
+                  <input id="setting-piiguard" type="checkbox" ${localSettings.piiGuard ? 'checked' : ''} class="w-4 h-4 accent-[#06C755] shrink-0" />
+                </label>
+                <label class="flex items-center justify-between cursor-pointer gap-2">
+                  <div>
+                    <p class="text-sm text-gray-700">画像のEXIF情報（位置等）を自動削除</p>
+                    <p class="text-[11px] text-gray-400">写真を再エンコードしてメタデータを除去</p>
+                  </div>
+                  <input id="setting-stripexif" type="checkbox" ${localSettings.stripExif ? 'checked' : ''} class="w-4 h-4 accent-[#06C755] shrink-0" />
+                </label>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm text-gray-700">メッセージ自動消去</span>
+                  <select id="setting-autodelete" class="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs bg-white">
+                    <option value="0" ${localSettings.autoDeleteMinutes === 0 ? 'selected' : ''}>オフ</option>
+                    <option value="1" ${localSettings.autoDeleteMinutes === 1 ? 'selected' : ''}>1分後</option>
+                    <option value="5" ${localSettings.autoDeleteMinutes === 5 ? 'selected' : ''}>5分後</option>
+                    <option value="60" ${localSettings.autoDeleteMinutes === 60 ? 'selected' : ''}>1時間後</option>
+                  </select>
+                </div>
+                <button id="btn-wipe-all-data" type="button" class="w-full py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold hover:bg-amber-100 transition">
+                  端末内の履歴・ID・キャッシュを完全消去
+                </button>
+              </div>
+
               <div class="pt-3 border-t border-gray-100 space-y-2">
                 <button id="btn-settings-logout" class="w-full py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-bold hover:bg-red-100 transition flex items-center justify-center gap-1.5">
                   <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -1504,6 +1642,23 @@
           });
           document.getElementById('setting-entersend').addEventListener('change', e => {
             localSettings.enterToSend = e.target.checked;
+          });
+          document.getElementById('setting-piiguard').addEventListener('change', e => {
+            localSettings.piiGuard = e.target.checked;
+          });
+          document.getElementById('setting-stripexif').addEventListener('change', e => {
+            localSettings.stripExif = e.target.checked;
+          });
+          document.getElementById('setting-autodelete').addEventListener('change', e => {
+            localSettings.autoDeleteMinutes = Number(e.target.value) || 0;
+            showToast(localSettings.autoDeleteMinutes ? `${localSettings.autoDeleteMinutes}分後に自動消去します` : '自動消去をオフにしました');
+          });
+          document.getElementById('btn-wipe-all-data').addEventListener('click', () => {
+            try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+            rooms = getDefaultRooms();
+            saveRooms(rooms);
+            performLogout();
+            showToast('端末内の全データを消去しました');
           });
           document.getElementById('btn-settings-logout').addEventListener('click', performLogout);
           document.getElementById('btn-reset-demo').addEventListener('click', () => {
@@ -1602,9 +1757,10 @@
           if (m.type === 'sticker') {
             bodyHtml = renderStickerCard(m.stickerId);
           } else if (m.type === 'image') {
+            const safeImgSrc = sanitizeImageUrl(m.imageUrl);
             bodyHtml = `
               <div class="rounded-2xl overflow-hidden shadow-sm max-w-[240px] bg-white">
-                <img src="${m.imageUrl}" alt="送信画像" class="w-full h-auto max-h-60 object-cover block" />
+                ${safeImgSrc ? `<img src="${safeImgSrc}" alt="送信画像" class="w-full h-auto max-h-60 object-cover block" />` : '<div class="p-3 text-xs text-red-500">不正な画像データはブロックされました</div>'}
                 ${m.text ? `<p class="px-3 py-2 text-xs text-gray-800">${escapeHtml(m.text)}</p>` : ''}
               </div>
             `;
@@ -1799,6 +1955,7 @@
           text: payload.text || '',
           stickerId: payload.stickerId || null,
           imageUrl: payload.imageUrl || null,
+          createdAt: Date.now(),
           time: nowTimeStr(),
           date: '今日',
           readBy: otherViewingIds,
@@ -2087,12 +2244,27 @@
       }
 
       document.getElementById('btn-gate-login').addEventListener('click', () => {
+        const now = Date.now();
+        if (now < loginLockedUntil) {
+          const sec = Math.ceil((loginLockedUntil - now) / 1000);
+          updateLoginGateUI(`ログイン試行回数が上限に達しました。${sec}秒後に再試行してください`);
+          return;
+        }
         const val = document.getElementById('gate-id-input').value.trim();
         if (!val) { updateLoginGateUI('管理画面で発行されたIDを入力してください'); return; }
         const res = performIssuedLogin(val);
         if (!res.ok) {
-          updateLoginGateUI(res.error);
+          loginFailCount++;
+          if (loginFailCount >= 5) {
+            loginLockedUntil = Date.now() + 30000;
+            loginFailCount = 0;
+            updateLoginGateUI('5回連続で失敗したため、セキュリティ保護のため30秒間ロックしました');
+          } else {
+            updateLoginGateUI(`${res.error}（残り試行 ${5 - loginFailCount}回）`);
+          }
         } else {
+          loginFailCount = 0;
+          loginLockedUntil = 0;
           showToast(`${tabUser.name} としてログインしました`);
         }
       });
@@ -2202,13 +2374,70 @@
         msgInput.style.height = Math.min(msgInput.scrollHeight, 112) + 'px';
       }
 
+      let pendingPiiText = '';
+
+      function detectPII(text) {
+        const hits = [];
+        if (/(0\d{1,4}-\d{1,4}-\d{3,4}|0[789]0\d{8}|0120-?\d{3}-?\d{3})/.test(text)) hits.push('電話番号');
+        if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(text)) hits.push('メールアドレス');
+        if (/〒?\s?\d{3}-\d{4}/.test(text)) hits.push('郵便番号');
+        if (/\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4}\b/.test(text)) hits.push('カード番号風数字');
+        if (/\b\d{12}\b/.test(text)) hits.push('12桁番号');
+        return hits;
+      }
+
+      function maskPII(text) {
+        return text
+          .replace(/(0\d{1,4})-\d{1,4}-(\d{3,4})/g, '$1-****-$2')
+          .replace(/(0[789]0)\d{4}(\d{4})/g, '$1****$2')
+          .replace(/([a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]*@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '$1***@$2')
+          .replace(/(〒?\s?)\d{3}-\d{4}/g, '$1***-****')
+          .replace(/\b\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?(\d{4})\b/g, '****-****-****-$1')
+          .replace(/\b\d{12}\b/g, '************');
+      }
+
       function handleSendText() {
         const text = msgInput.value.trim();
         if (!text) return;
+        if (localSettings.piiGuard) {
+          const hits = detectPII(text);
+          if (hits.length) {
+            pendingPiiText = text;
+            document.getElementById('pii-detected-badges').innerHTML = hits.map(h =>
+              `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">${escapeHtml(h)}</span>`
+            ).join('');
+            document.getElementById('pii-preview-text').textContent = text;
+            document.getElementById('modal-pii-warn').classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
+            return;
+          }
+        }
         msgInput.value = '';
         syncSendButton();
         sendMessage({ type: 'text', text });
       }
+
+      document.getElementById('btn-pii-cancel').addEventListener('click', () => {
+        pendingPiiText = '';
+        document.getElementById('modal-pii-warn').classList.add('hidden');
+      });
+      document.getElementById('btn-pii-send-masked').addEventListener('click', () => {
+        const masked = maskPII(pendingPiiText);
+        pendingPiiText = '';
+        document.getElementById('modal-pii-warn').classList.add('hidden');
+        msgInput.value = '';
+        syncSendButton();
+        sendMessage({ type: 'text', text: masked });
+        showToast('個人情報を伏せ字にして送信しました');
+      });
+      document.getElementById('btn-pii-send-raw').addEventListener('click', () => {
+        const raw = pendingPiiText;
+        pendingPiiText = '';
+        document.getElementById('modal-pii-warn').classList.add('hidden');
+        msgInput.value = '';
+        syncSendButton();
+        sendMessage({ type: 'text', text: raw });
+      });
 
       msgInput.addEventListener('input', () => {
         syncSendButton();
@@ -2257,8 +2486,31 @@
         if (!file) return;
         const reader = new FileReader();
         reader.onload = ev => {
-          sendMessage({ type: 'image', imageUrl: ev.target.result, text: file.name });
-          document.getElementById('attach-tray').classList.add('hidden');
+          const dataUrl = ev.target.result;
+          if (!localSettings.stripExif) {
+            sendMessage({ type: 'image', imageUrl: dataUrl, text: '写真' });
+            document.getElementById('attach-tray').classList.add('hidden');
+            return;
+          }
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1200;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const cleanUrl = canvas.toDataURL('image/jpeg', 0.85);
+            sendMessage({ type: 'image', imageUrl: cleanUrl, text: '写真（EXIF削除済み）' });
+            document.getElementById('attach-tray').classList.add('hidden');
+          };
+          img.src = dataUrl;
         };
         reader.readAsDataURL(file);
         e.target.value = '';
@@ -2429,6 +2681,19 @@
         broadcast('PRESENCE_UPDATED');
       }
       setInterval(() => {
+        if (localSettings.autoDeleteMinutes > 0) {
+          const cutoff = Date.now() - localSettings.autoDeleteMinutes * 60 * 1000;
+          let removed = false;
+          rooms.forEach(r => {
+            const before = r.messages.length;
+            r.messages = r.messages.filter(m => !m.createdAt || m.createdAt > cutoff);
+            if (r.messages.length !== before) removed = true;
+          });
+          if (removed) {
+            saveRooms(rooms);
+            renderAll();
+          }
+        }
         if (tabUser.id) {
           writeMyPresence();
           updateBadges();
